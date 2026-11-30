@@ -1,0 +1,82 @@
+.carte {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 300px);
+  align-items: start;
+  gap: 24px;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: 16px;
+  background: #fff;
+}
+
+.carte svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 78vh;
+}
+
+.carte__departement {
+  fill: #ddf4ff;
+  stroke: #8c959f;
+  stroke-width: 1px;
+  cursor: pointer;
+}
+
+.carte__departement:hover,
+.carte__departement:focus-visible {
+  fill: #80ccff;
+}
+
+.carte__departement[aria-pressed='true'] {
+  fill: #54aeff;
+  stroke: #0969da;
+}
+
+.carte__info,
+.carte__selection {
+  color: #1f2328;
+  background: #fff;
+  border: 1px solid #d0d7de;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+}
+
+.carte__info {
+  position: fixed;
+  z-index: 10;
+  padding: 8px 12px;
+  border-radius: 6px;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(31 35 40 / 12%);
+}
+
+.carte__selection {
+  padding: 16px;
+  border-radius: 8px;
+}
+
+.carte__selection h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.carte__selection h3 {
+  font-size: 14px;
+}
+
+.carte__selection ol {
+  margin-bottom: 0;
+  padding-left: 20px;
+  line-height: 1.7;
+}
+
+.carte__statut {
+  color: #59636e;
+}
+
+@media (max-width: 800px) {
+  .carte {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
