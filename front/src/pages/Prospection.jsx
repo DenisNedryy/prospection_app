@@ -5,6 +5,8 @@ import departements from '../data/departements.json'
 function ListeEtablissements({ departement, page }) {
   const [resultat, setResultat] = useState(null)
   const [erreur, setErreur] = useState(null)
+  const [enCours, setEnCours] = useState(null)
+  const [erreurTraitement, setErreurTraitement] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -34,6 +36,35 @@ function ListeEtablissements({ departement, page }) {
     return () => controller.abort()
   }, [departement, page])
 
+  async function marquerTraite(siret) {
+    setEnCours(siret)
+    setErreurTraitement('')
+
+    try {
+      const reponse = await fetch(`/api/etablissements/${siret}/traitement`, {
+        method: 'PATCH',
+      })
+
+      if (reponse.status === 401 || reponse.status === 403) {
+        setErreur('connexion')
+        return
+      }
+
+      if (!reponse.ok) throw new Error()
+
+      setResultat((courant) => ({
+        ...courant,
+        etablissements: courant.etablissements.map((ligne) =>
+          ligne.siret === siret ? { ...ligne, traite: true } : ligne,
+        ),
+      }))
+    } catch {
+      setErreurTraitement('Impossible de marquer cet établissement comme traité.')
+    } finally {
+      setEnCours(null)
+    }
+  }
+
   function lienPage(numero) {
     const params = new URLSearchParams({ departement, page: numero })
     return `/prospection?${params}`
@@ -48,6 +79,7 @@ function ListeEtablissements({ departement, page }) {
 
   return (
     <>
+      {erreurTraitement && <p role="alert">{erreurTraitement}</p>}
       {resultat.etablissements.length === 0 ? (
         <p>{page === 1 ? 'Aucun établissement importé.' : 'Cette page est vide.'}</p>
       ) : (
@@ -66,7 +98,17 @@ function ListeEtablissements({ departement, page }) {
                 <td>{siret}</td>
                 <td>{nom || '—'}</td>
                 <td>{commune || '—'}</td>
-                <td>{traite ? 'Traité' : 'À traiter'}</td>
+                <td>
+                  {traite ? 'Traité' : (
+                    <button
+                      type="button"
+                      disabled={enCours !== null}
+                      onClick={() => marquerTraite(siret)}
+                    >
+                      {enCours === siret ? 'Enregistrement…' : 'Marquer comme traité'}
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

@@ -60,3 +60,31 @@ exports.lister = async (req, res) => {
     })
   }
 }
+exports.marquerTraite = async (req, res) => {
+  const { siret } = req.params
+
+  if (!/^\d{14}$/.test(siret)) {
+    return res.status(400).json({ message: 'SIRET invalide.' })
+  }
+
+  try {
+    await pool.execute(
+      'UPDATE etablissements SET traite_le = CURRENT_TIMESTAMP WHERE siret = ? AND traite_le IS NULL',
+      [siret],
+    )
+
+    const [[ligne]] = await pool.execute(
+      'SELECT traite_le FROM etablissements WHERE siret = ?',
+      [siret],
+    )
+
+    if (!ligne) {
+      return res.status(404).json({ message: 'Établissement introuvable.' })
+    }
+
+    return res.json({ siret, traite_le: ligne.traite_le })
+  } catch (error) {
+    console.error('Erreur SQL pendant la mise à jour du traitement', error)
+    return res.status(500).json({ message: 'Impossible de mettre à jour le statut.' })
+  }
+}

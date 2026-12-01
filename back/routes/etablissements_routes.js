@@ -1,10 +1,11 @@
 const express = require('express')
 const auth = require('../middlewares/auth')
-const { importerCsv, lister } = require('../controllers/etablissements_ctrl')
+const { importerCsv, lister, marquerTraite } = require('../controllers/etablissements_ctrl')
 
 const router = express.Router()
 
 router.get('/', auth, lister)
+router.patch('/:siret/traitement', auth, marquerTraite)
 
 router.post(
   '/import',
