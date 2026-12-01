@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { geoPath, geoTransform } from 'd3-geo'
 import contours from '../data/contours-departements.json'
-import './carte.css'
 
 const departements = contours.features.filter(
   ({ properties }) => String(properties.code).length === 2,
