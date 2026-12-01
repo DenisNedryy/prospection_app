@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { geoPath, geoTransform } from 'd3-geo'
 import contours from '../data/contours-departements.json'
+import libellesNaf from '../data/naf-rev2.json'
 import ImportCsv from './ImportCsv.jsx'
 
 const departements = contours.features.filter(
@@ -56,6 +57,11 @@ const formes = departements.map((departement) => ({
   trace: tracer(departement),
 }))
 
+function normaliserRecherche(texte) {
+  return texte.normalize('NFD').replace(/\p{Diacritic}/gu, '')
+    .toLowerCase().replaceAll('.', '').trim()
+}
+
 export default function Carte() {
   const [infobulle, setInfobulle] = useState(null)
   const [selection, setSelection] = useState(null)
@@ -64,7 +70,42 @@ export default function Carte() {
   const [versionStats, setVersionStats] = useState(0)
 
   const [codeApeSaisi, setCodeApeSaisi] = useState('')
+  const [rechercheApe, setRechercheApe] = useState('')
+  const [activites, setActivites] = useState(null)
+  const [erreurActivites, setErreurActivites] = useState(false)
   const [filtres, setFiltres] = useState({ codeApe: '', tranche: '' })
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function chargerActivites() {
+      try {
+        const reponse = await fetch('/api/departements/activites', {
+          signal: controller.signal,
+        })
+        if (!reponse.ok) throw new Error()
+
+        const codes = await reponse.json()
+        if (!Array.isArray(codes)) throw new Error()
+
+        if (!controller.signal.aborted) {
+          setActivites(codes)
+          setErreurActivites(false)
+        }
+      } catch {
+        if (!controller.signal.aborted) setErreurActivites(true)
+      }
+    }
+
+    chargerActivites()
+    return () => controller.abort()
+  }, [versionStats])
+
+  const recherche = normaliserRecherche(rechercheApe)
+  const activitesVisibles = (activites ?? []).filter((code) =>
+    code === codeApeSaisi ||
+    normaliserRecherche(`${code} ${libellesNaf[code] ?? ''}`).includes(recherche),
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -143,15 +184,35 @@ export default function Carte() {
         setStats(null)
       }}>
         <label>
-          Code NAF/APE{' '}
+          Rechercher une activité{' '}
           <input
-            value={codeApeSaisi}
-            onChange={(event) => setCodeApeSaisi(event.target.value)}
-            pattern="[0-9]{2}[.]?[0-9]{2}[A-Za-z]"
-            title="Exemple 62.01Z ou 6201Z"
-            placeholder="Tous"
+            type="search"
+            value={rechercheApe}
+            onChange={(event) => setRechercheApe(event.target.value)}
+            placeholder="Ex. programmation ou 6201Z"
           />
         </label>
+        {' '}
+        <label>
+          Activité (NAF/APE){' '}
+          <select
+            value={codeApeSaisi}
+            onChange={(event) => setCodeApeSaisi(event.target.value)}
+          >
+            <option value="">Toutes les activités</option>
+            {activitesVisibles.map((code) => (
+              <option key={code} value={code}>
+                {libellesNaf[code] ? `${code} — ${libellesNaf[code]}` : code}
+              </option>
+            ))}
+          </select>
+        </label>
+        {erreurActivites && <p role="status">Liste des activités indisponible.</p>}
+        {!erreurActivites && activites === null && (
+          <p role="status">Chargement des activités…</p>
+        )}
+        {!erreurActivites && recherche && activitesVisibles.length === 0 &&
+          activites !== null && <p role="status">Aucune activité trouvée.</p>}
         {' '}
         <label>
           Taille de l’établissement{' '}

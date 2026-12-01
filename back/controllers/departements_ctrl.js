@@ -33,3 +33,20 @@ exports.getStats = async (req, res) => {
     })
   }
 }
+exports.listerActivites = async (_req, res) => {
+  try {
+    const [lignes] = await pool.query(`
+      SELECT DISTINCT code_ape
+      FROM etablissements
+      WHERE code_ape IS NOT NULL AND code_ape <> ''
+      ORDER BY code_ape
+    `)
+
+    return res.json(lignes.map(({ code_ape }) => code_ape))
+  } catch (error) {
+    console.error('Erreur SQL pendant le chargement des activités', error)
+    return res.status(500).json({
+      message: 'Impossible de charger les activités.',
+    })
+  }
+}
