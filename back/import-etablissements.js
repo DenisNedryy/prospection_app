@@ -26,23 +26,49 @@ function lireEtablissements(contenu) {
     throw new Error('Le CSV ne contient aucun établissement.')
   }
 
-  return lignes.map(({ siren, siret, departement }, index) => {
+  return lignes.map((ligne, index) => {
+    const { siren, siret, departement } = ligne
     const numero = index + 1
-    const code = departement.toUpperCase()
+    const codeDepartement = departement.toUpperCase()
+    const apeSaisi = (ligne.code_ape ?? '').trim().toUpperCase()
+    const trancheEffectifs =
+      (ligne.tranche_effectifs ?? '').trim().toUpperCase() || null
 
     if (!/^\d{9}$/.test(siren)) {
       throw new Error(`Enregistrement ${numero} : SIREN invalide.`)
     }
 
     if (!/^\d{14}$/.test(siret) || !siret.startsWith(siren)) {
-      throw new Error(`Enregistrement ${numero} : SIRET incompatible avec le SIREN.`)
+      throw new Error(
+        `Enregistrement ${numero} : SIRET incompatible avec le SIREN.`,
+      )
     }
 
-    if (!/^(?:\d{2,3}|2[AB])$/.test(code)) {
+    if (!/^(?:\d{2,3}|2[AB])$/.test(codeDepartement)) {
       throw new Error(`Enregistrement ${numero} : code département invalide.`)
     }
 
-    return { siren, siret, departement: code }
+    if (apeSaisi && !/^\d{2}\.?\d{2}[A-Z]$/.test(apeSaisi)) {
+      throw new Error(`Enregistrement ${numero} : format du code APE invalide.`)
+    }
+
+    if (trancheEffectifs && !/^(?:\d{2}|NN)$/.test(trancheEffectifs)) {
+      throw new Error(
+        `Enregistrement ${numero} : format de la tranche d’effectifs invalide.`,
+      )
+    }
+
+    const codeApe = apeSaisi
+      ? apeSaisi.replace(/^(\d{2})\.?(\d{2}[A-Z])$/, '$1.$2')
+      : null
+
+    return {
+      siren,
+      siret,
+      departement: codeDepartement,
+      codeApe,
+      trancheEffectifs,
+    }
   })
 }
 
@@ -73,12 +99,22 @@ async function importer(contenu) {
       )
     }
 
-    for (const { siren, siret, departement } of etablissements) {
+    for (const etablissement of etablissements) {
+      const { siren, siret, departement, codeApe, trancheEffectifs } =
+        etablissement
+
       await connexion.execute(
-        `INSERT INTO etablissements (siret, siren, departement)
-         VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE departement = ?`,
-        [siret, siren, departement, departement],
+        `INSERT INTO etablissements
+           (siret, siren, departement, code_ape, tranche_effectifs)
+         VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           departement = ?,
+           code_ape = COALESCE(?, code_ape),
+           tranche_effectifs = COALESCE(?, tranche_effectifs)`,
+        [
+          siret, siren, departement, codeApe, trancheEffectifs,
+          departement, codeApe, trancheEffectifs,
+        ],
       )
     }
 
