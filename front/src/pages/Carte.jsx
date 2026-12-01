@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { geoPath, geoTransform } from 'd3-geo'
 import contours from '../data/contours-departements.json'
+import ImportCsv from './ImportCsv.jsx'
 
 const departements = contours.features.filter(
   ({ properties }) => String(properties.code).length === 2,
@@ -38,6 +39,63 @@ const formes = departements.map((departement) => ({
 export default function Carte() {
   const [infobulle, setInfobulle] = useState(null)
   const [selection, setSelection] = useState(null)
+  const [stats, setStats] = useState(null)
+  const [erreurStats, setErreurStats] = useState(false)
+  const [versionStats, setVersionStats] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function chargerStats() {
+      try {
+        const reponse = await fetch('/api/departements/stats', {
+          signal: controller.signal,
+        })
+
+        if (!reponse.ok) {
+          throw new Error(`Erreur HTTP ${reponse.status}`)
+        }
+
+        const lignes = await reponse.json()
+        const statsParDepartement = new Map(
+          lignes.map((ligne) => [String(ligne.departement), ligne]),
+        )
+
+        if (!controller.signal.aborted) {
+          setStats(statsParDepartement)
+          setErreurStats(false)
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setErreurStats(true)
+        }
+      }
+    }
+
+    chargerStats()
+
+    return () => controller.abort()
+  }, [versionStats])
+
+  function actualiserStats() {
+    setErreurStats(false)
+    setStats(null)
+    setVersionStats((version) => version + 1)
+  }
+
+  function libelleStats(code) {
+    if (erreurStats) return 'Statistiques indisponibles'
+    if (stats === null) return 'Chargement des statistiques…'
+
+    const ligne = stats.get(String(code))
+    const total = Number(ligne?.total_importes ?? 0)
+    const traites = Number(ligne?.total_traites ?? 0)
+
+    if (total === 0) return 'Aucun établissement importé'
+    if (total === 1) return `${traites} sur 1 établissement traité`
+
+    return `${traites} sur ${total} établissements traités`
+  }
 
   function afficherInfobulle(departement, x, y) {
     setInfobulle({ departement, x, y })
@@ -46,6 +104,7 @@ export default function Carte() {
   return (
     <>
       <h1>Carte des départements</h1>
+      <ImportCsv onImporte={actualiserStats} />
 
       <div className="carte">
         <svg
@@ -106,20 +165,20 @@ export default function Carte() {
 
           {selection ? (
             <>
-              <p className="carte__statut">
-                Aucune donnée de prospection chargée.
+              <p className="carte__statut" aria-live="polite">
+                {libelleStats(selection.code)}
               </p>
 
               <h3>Étapes de prospection</h3>
               <ol>
-                <li>Importer les entreprises (SIREN)</li>
+                <li>Importer les établissements (SIRET)</li>
                 <li>Rechercher les contacts</li>
                 <li>Vérifier les adresses e-mail</li>
                 <li>Préparer la campagne</li>
               </ol>
             </>
           ) : (
-            <p>Clique sur un département pour afficher son détail.</p>
+            <p>Sélectionne un département pour afficher son détail.</p>
           )}
         </aside>
       </div>
@@ -134,7 +193,10 @@ export default function Carte() {
               top: infobulle.y + 12,
             }}
           >
-            {infobulle.departement.nom} ({infobulle.departement.code})
+            <strong>
+              {infobulle.departement.nom} ({infobulle.departement.code})
+            </strong>
+            <div>{libelleStats(infobulle.departement.code)}</div>
           </div>,
           document.body,
         )}
