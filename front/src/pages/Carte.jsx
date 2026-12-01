@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router'
 import { geoPath, geoTransform } from 'd3-geo'
 import contours from '../data/contours-departements.json'
 import ImportCsv from './ImportCsv.jsx'
@@ -168,6 +169,10 @@ export default function Carte() {
               <p className="carte__statut" aria-live="polite">
                 {libelleStats(selection.code)}
               </p>
+
+              <Link to={`/prospection?departement=${selection.code}`}>
+                Voir les établissements
+              </Link>
 
               <h3>Étapes de prospection</h3>
               <ol>

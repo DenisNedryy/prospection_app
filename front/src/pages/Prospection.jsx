@@ -1,3 +1,127 @@
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import departements from '../data/departements.json'
+
+function ListeEtablissements({ departement, page }) {
+  const [resultat, setResultat] = useState(null)
+  const [erreur, setErreur] = useState(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function charger() {
+      try {
+        const params = new URLSearchParams({ departement, page })
+        const reponse = await fetch(`/api/etablissements?${params}`, {
+          signal: controller.signal,
+        })
+
+        if (reponse.status === 401 || reponse.status === 403) {
+          setErreur('connexion')
+          return
+        }
+
+        if (!reponse.ok) throw new Error()
+
+        const donnees = await reponse.json()
+        if (!controller.signal.aborted) setResultat(donnees)
+      } catch {
+        if (!controller.signal.aborted) setErreur('chargement')
+      }
+    }
+
+    charger()
+    return () => controller.abort()
+  }, [departement, page])
+
+  function lienPage(numero) {
+    const params = new URLSearchParams({ departement, page: numero })
+    return `/prospection?${params}`
+  }
+
+  if (erreur === 'connexion') {
+    return <p><Link to="/connexion">Connecte-toi</Link> pour consulter la liste.</p>
+  }
+
+  if (erreur) return <p role="alert">Impossible de charger les établissements.</p>
+  if (!resultat) return <p role="status">Chargement des établissements…</p>
+
+  return (
+    <>
+      {resultat.etablissements.length === 0 ? (
+        <p>{page === 1 ? 'Aucun établissement importé.' : 'Cette page est vide.'}</p>
+      ) : (
+        <table aria-label="Établissements importés">
+          <thead>
+            <tr>
+              <th scope="col">SIRET</th>
+              <th scope="col">Entreprise</th>
+              <th scope="col">Commune</th>
+              <th scope="col">Statut</th>
+            </tr>
+          </thead>
+          <tbody>
+            {resultat.etablissements.map(({ siret, nom, commune, traite }) => (
+              <tr key={siret}>
+                <td>{siret}</td>
+                <td>{nom || '—'}</td>
+                <td>{commune || '—'}</td>
+                <td>{traite ? 'Traité' : 'À traiter'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {(page > 1 || resultat.pageSuivante) && (
+        <nav aria-label="Pagination des établissements">
+          {page > 1 && <Link to={lienPage(page - 1)}>Page précédente</Link>}
+          {' · Page '}{page}{' · '}
+          {resultat.pageSuivante && <Link to={lienPage(page + 1)}>Page suivante</Link>}
+        </nav>
+      )}
+    </>
+  )
+}
+
 export default function Prospection() {
-  return <h1>Prospection</h1>
+  const [params, setParams] = useSearchParams()
+  const departement = params.get('departement') ?? ''
+  const pageDemandee = Number(params.get('page') ?? 1)
+  const page = Number.isSafeInteger(pageDemandee) && pageDemandee > 0
+    ? pageDemandee
+    : 1
+  const codeValide = Object.hasOwn(departements, departement)
+
+  return (
+    <>
+      <h1>Prospection</h1>
+
+      <label>
+        Département{' '}
+        <select
+          value={codeValide ? departement : ''}
+          onChange={(event) => {
+            const code = event.target.value
+            setParams(code ? { departement: code } : {})
+          }}
+        >
+          <option value="">Choisir un département</option>
+          {Object.entries(departements)
+            .sort(([codeA], [codeB]) => codeA.localeCompare(codeB))
+            .map(([code, nom]) => (
+              <option key={code} value={code}>{code} — {nom}</option>
+            ))}
+        </select>
+      </label>
+
+      {codeValide && (
+        <ListeEtablissements
+          key={`${departement}:${page}`}
+          departement={departement}
+          page={page}
+        />
+      )}
+    </>
+  )
 }
