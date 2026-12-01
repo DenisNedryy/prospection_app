@@ -24,7 +24,7 @@ exports.importerCsv = async (req, res) => {
 }
 
 exports.lister = async (req, res) => {
-  const { departement, page = '1' } = req.query
+  const { departement, page = '1', statut = 'tous' } = req.query
   const taillePage = 50
   const numeroPage = Number(page)
   const offset = (numeroPage - 1) * taillePage
@@ -38,15 +38,24 @@ exports.lister = async (req, res) => {
     return res.status(400).json({ message: 'Numéro de page invalide.' })
   }
 
+  if (!['tous', 'a-traiter', 'traites'].includes(statut)) {
+    return res.status(400).json({ message: 'Statut invalide.' })
+  }
+
   try {
     const [lignes] = await pool.query(
       `SELECT e.siret, e.commune, en.nom, e.traite_le IS NOT NULL AS traite
        FROM etablissements AS e
        JOIN entreprises AS en ON en.siren = e.siren
        WHERE e.departement = ?
+         AND (
+           ? = 'tous'
+           OR (? = 'a-traiter' AND e.traite_le IS NULL)
+           OR (? = 'traites' AND e.traite_le IS NOT NULL)
+         )
        ORDER BY e.siret
        LIMIT ? OFFSET ?`,
-      [departement, taillePage + 1, offset],
+      [departement, statut, statut, statut, taillePage + 1, offset],
     )
 
     return res.json({

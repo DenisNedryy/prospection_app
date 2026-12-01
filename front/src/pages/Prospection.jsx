@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import departements from '../data/departements.json'
 
-function ListeEtablissements({ departement, page }) {
+function ListeEtablissements({ departement, page, statut }) {
+  const [version, setVersion] = useState(0)
   const [resultat, setResultat] = useState(null)
   const [erreur, setErreur] = useState(null)
   const [enCours, setEnCours] = useState(null)
@@ -13,7 +14,7 @@ function ListeEtablissements({ departement, page }) {
 
     async function charger() {
       try {
-        const params = new URLSearchParams({ departement, page })
+        const params = new URLSearchParams({ departement, page, statut })
         const reponse = await fetch(`/api/etablissements?${params}`, {
           signal: controller.signal,
         })
@@ -34,7 +35,7 @@ function ListeEtablissements({ departement, page }) {
 
     charger()
     return () => controller.abort()
-  }, [departement, page])
+  }, [departement, page, statut, version])
 
   async function marquerTraite(siret) {
     setEnCours(siret)
@@ -52,6 +53,12 @@ function ListeEtablissements({ departement, page }) {
 
       if (!reponse.ok) throw new Error()
 
+      if (statut === 'a-traiter') {
+        setResultat(null)
+        setVersion((courante) => courante + 1)
+        return
+      }
+
       setResultat((courant) => ({
         ...courant,
         etablissements: courant.etablissements.map((ligne) =>
@@ -66,7 +73,7 @@ function ListeEtablissements({ departement, page }) {
   }
 
   function lienPage(numero) {
-    const params = new URLSearchParams({ departement, page: numero })
+    const params = new URLSearchParams({ departement, page: numero, statut })
     return `/prospection?${params}`
   }
 
@@ -81,7 +88,7 @@ function ListeEtablissements({ departement, page }) {
     <>
       {erreurTraitement && <p role="alert">{erreurTraitement}</p>}
       {resultat.etablissements.length === 0 ? (
-        <p>{page === 1 ? 'Aucun établissement importé.' : 'Cette page est vide.'}</p>
+        <p>{page === 1 ? 'Aucun établissement pour ce filtre.' : 'Cette page est vide.'}</p>
       ) : (
         <table aria-label="Établissements importés">
           <thead>
@@ -129,6 +136,10 @@ function ListeEtablissements({ departement, page }) {
 export default function Prospection() {
   const [params, setParams] = useSearchParams()
   const departement = params.get('departement') ?? ''
+  const statutDemande = params.get('statut')
+  const statut = ['a-traiter', 'traites'].includes(statutDemande)
+    ? statutDemande
+    : 'tous'
   const pageDemandee = Number(params.get('page') ?? 1)
   const page = Number.isSafeInteger(pageDemandee) && pageDemandee > 0
     ? pageDemandee
@@ -145,7 +156,7 @@ export default function Prospection() {
           value={codeValide ? departement : ''}
           onChange={(event) => {
             const code = event.target.value
-            setParams(code ? { departement: code } : {})
+            setParams(code ? { departement: code, statut } : {})
           }}
         >
           <option value="">Choisir un département</option>
@@ -157,11 +168,27 @@ export default function Prospection() {
         </select>
       </label>
 
+      <label>
+        Statut{' '}
+        <select
+          value={statut}
+          disabled={!codeValide}
+          onChange={(event) => {
+            setParams({ departement, statut: event.target.value })
+          }}
+        >
+          <option value="tous">Tous</option>
+          <option value="a-traiter">À traiter</option>
+          <option value="traites">Traités</option>
+        </select>
+      </label>
+
       {codeValide && (
         <ListeEtablissements
-          key={`${departement}:${page}`}
+          key={`${departement}:${page}:${statut}`}
           departement={departement}
           page={page}
+          statut={statut}
         />
       )}
     </>
