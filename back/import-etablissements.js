@@ -29,10 +29,16 @@ function lireEtablissements(contenu) {
   return lignes.map((ligne, index) => {
     const { siren, siret, departement } = ligne
     const numero = index + 1
+    const nom = ligne.nom?.trim() || null
+    const commune = ligne.commune?.trim() || null
     const codeDepartement = departement.toUpperCase()
     const apeSaisi = (ligne.code_ape ?? '').trim().toUpperCase()
     const trancheEffectifs =
       (ligne.tranche_effectifs ?? '').trim().toUpperCase() || null
+
+    if ([nom, commune].some((valeur) => valeur && [...valeur].length > 255)) {
+      throw new Error(`Enregistrement ${numero} : nom ou commune trop long.`)
+    }
 
     if (!/^\d{9}$/.test(siren)) {
       throw new Error(`Enregistrement ${numero} : SIREN invalide.`)
@@ -68,6 +74,8 @@ function lireEtablissements(contenu) {
       departement: codeDepartement,
       codeApe,
       trancheEffectifs,
+      nom,
+      commune,
     }
   })
 }
@@ -88,32 +96,37 @@ async function importer(contenu) {
   try {
     await connexion.beginTransaction()
 
-    const sirens = new Set(etablissements.map(({ siren }) => siren))
+    const entreprises = new Map()
 
-    for (const siren of sirens) {
+    for (const { siren, nom } of etablissements) {
+      entreprises.set(siren, nom ?? entreprises.get(siren) ?? null)
+    }
+
+    for (const [siren, nom] of entreprises) {
       await connexion.execute(
-        `INSERT INTO entreprises (siren)
-         VALUES (?)
-         ON DUPLICATE KEY UPDATE siren = siren`,
-        [siren],
+        `INSERT INTO entreprises (siren, nom)
+         VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE nom = COALESCE(?, nom)`,
+        [siren, nom, nom],
       )
     }
 
     for (const etablissement of etablissements) {
-      const { siren, siret, departement, codeApe, trancheEffectifs } =
+      const { siren, siret, departement, codeApe, trancheEffectifs, commune } =
         etablissement
 
       await connexion.execute(
         `INSERT INTO etablissements
-           (siret, siren, departement, code_ape, tranche_effectifs)
-         VALUES (?, ?, ?, ?, ?)
+           (siret, siren, departement, code_ape, tranche_effectifs, commune)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            departement = ?,
            code_ape = COALESCE(?, code_ape),
-           tranche_effectifs = COALESCE(?, tranche_effectifs)`,
+           tranche_effectifs = COALESCE(?, tranche_effectifs),
+           commune = COALESCE(?, commune)`,
         [
-          siret, siren, departement, codeApe, trancheEffectifs,
-          departement, codeApe, trancheEffectifs,
+          siret, siren, departement, codeApe, trancheEffectifs, commune,
+          departement, codeApe, trancheEffectifs, commune,
         ],
       )
     }
