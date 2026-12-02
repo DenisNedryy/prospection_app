@@ -24,7 +24,10 @@ exports.importerCsv = async (req, res) => {
 }
 
 exports.lister = async (req, res) => {
-  const { departement, page = '1', statut = 'tous' } = req.query
+  const {
+    departement, page = '1', statut = 'tous',
+    code_ape: ape = '', tranche_effectifs: tranche = '',
+  } = req.query
   const taillePage = 50
   const numeroPage = Number(page)
   const offset = (numeroPage - 1) * taillePage
@@ -42,12 +45,24 @@ exports.lister = async (req, res) => {
     return res.status(400).json({ message: 'Statut invalide.' })
   }
 
+  if (typeof ape !== 'string' || (ape && !/^\d{2}\.?\d{2}[a-z]$/i.test(ape))) {
+    return res.status(400).json({ message: 'Code APE invalide.' })
+  }
+
+  if (typeof tranche !== 'string' || (tranche && !/^(?:\d{2}|NN)$/.test(tranche))) {
+    return res.status(400).json({ message: 'Tranche d’effectifs invalide.' })
+  }
+
+  const codeApe = ape.toUpperCase().replace(/^(\d{2})\.?(\d{2}[A-Z])$/, '$1.$2')
+
   try {
     const [lignes] = await pool.query(
       `SELECT e.siret, e.commune, en.nom, e.traite_le IS NOT NULL AS traite
        FROM etablissements AS e
        JOIN entreprises AS en ON en.siren = e.siren
        WHERE e.departement = ?
+         AND (? = '' OR e.code_ape = ?)
+         AND (? = '' OR e.tranche_effectifs = ?)
          AND (
            ? = 'tous'
            OR (? = 'a-traiter' AND e.traite_le IS NULL)
@@ -55,7 +70,7 @@ exports.lister = async (req, res) => {
          )
        ORDER BY e.siret
        LIMIT ? OFFSET ?`,
-      [departement, statut, statut, statut, taillePage + 1, offset],
+      [departement, codeApe, codeApe, tranche, tranche, statut, statut, statut, taillePage + 1, offset],
     )
 
     return res.json({

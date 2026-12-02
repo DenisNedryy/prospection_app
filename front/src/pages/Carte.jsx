@@ -75,6 +75,13 @@ export default function Carte() {
   const [erreurActivites, setErreurActivites] = useState(false)
   const [filtres, setFiltres] = useState({ codeApe: '', tranche: '' })
 
+  function lienProspection(code) {
+    const params = new URLSearchParams({ departement: code })
+    if (filtres.codeApe) params.set('code_ape', filtres.codeApe)
+    if (filtres.tranche) params.set('tranche_effectifs', filtres.tranche)
+    return `/prospection?${params}`
+  }
+
   useEffect(() => {
     const controller = new AbortController()
 
@@ -293,7 +300,7 @@ export default function Carte() {
                 {libelleStats(selection.code)}
               </p>
 
-              <Link to={`/prospection?departement=${selection.code}`}>
+              <Link to={lienProspection(selection.code)}>
                 Voir les établissements
               </Link>
 

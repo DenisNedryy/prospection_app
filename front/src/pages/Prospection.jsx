@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import libellesNaf from '../data/naf-rev2.json'
 import departements from '../data/departements.json'
 
-function ListeEtablissements({ departement, page, statut }) {
+function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
   const [version, setVersion] = useState(0)
   const [resultat, setResultat] = useState(null)
   const [erreur, setErreur] = useState(null)
@@ -15,6 +16,8 @@ function ListeEtablissements({ departement, page, statut }) {
     async function charger() {
       try {
         const params = new URLSearchParams({ departement, page, statut })
+        if (codeApe) params.set('code_ape', codeApe)
+        if (tranche) params.set('tranche_effectifs', tranche)
         const reponse = await fetch(`/api/etablissements?${params}`, {
           signal: controller.signal,
         })
@@ -35,7 +38,7 @@ function ListeEtablissements({ departement, page, statut }) {
 
     charger()
     return () => controller.abort()
-  }, [departement, page, statut, version])
+  }, [departement, page, statut, codeApe, tranche, version])
 
   async function marquerTraite(siret) {
     setEnCours(siret)
@@ -74,6 +77,8 @@ function ListeEtablissements({ departement, page, statut }) {
 
   function lienPage(numero) {
     const params = new URLSearchParams({ departement, page: numero, statut })
+    if (codeApe) params.set('code_ape', codeApe)
+    if (tranche) params.set('tranche_effectifs', tranche)
     return `/prospection?${params}`
   }
 
@@ -136,6 +141,8 @@ function ListeEtablissements({ departement, page, statut }) {
 export default function Prospection() {
   const [params, setParams] = useSearchParams()
   const departement = params.get('departement') ?? ''
+  const codeApe = params.get('code_ape') ?? ''
+  const tranche = params.get('tranche_effectifs') ?? ''
   const statutDemande = params.get('statut')
   const statut = ['a-traiter', 'traites'].includes(statutDemande)
     ? statutDemande
@@ -145,6 +152,14 @@ export default function Prospection() {
     ? pageDemandee
     : 1
   const codeValide = Object.hasOwn(departements, departement)
+
+  function changerFiltre(nom, valeur) {
+    const nouveauxParams = new URLSearchParams(params)
+    nouveauxParams.delete('page')
+    if (valeur) nouveauxParams.set(nom, valeur)
+    else nouveauxParams.delete(nom)
+    setParams(nouveauxParams)
+  }
 
   return (
     <>
@@ -156,7 +171,7 @@ export default function Prospection() {
           value={codeValide ? departement : ''}
           onChange={(event) => {
             const code = event.target.value
-            setParams(code ? { departement: code, statut } : {})
+            changerFiltre('departement', code)
           }}
         >
           <option value="">Choisir un département</option>
@@ -174,7 +189,7 @@ export default function Prospection() {
           value={statut}
           disabled={!codeValide}
           onChange={(event) => {
-            setParams({ departement, statut: event.target.value })
+            changerFiltre('statut', event.target.value)
           }}
         >
           <option value="tous">Tous</option>
@@ -183,12 +198,30 @@ export default function Prospection() {
         </select>
       </label>
 
+      {(codeApe || tranche) && (
+        <div>
+          {codeApe && <p>Activité appliquée : {libellesNaf[codeApe] ?? codeApe} ({codeApe})</p>}
+          {tranche && <p>Tranche d’effectifs appliquée : {tranche}</p>}
+          <button type="button" onClick={() => {
+            const nouveauxParams = new URLSearchParams(params)
+            nouveauxParams.delete('code_ape')
+            nouveauxParams.delete('tranche_effectifs')
+            nouveauxParams.delete('page')
+            setParams(nouveauxParams)
+          }}>
+            Effacer les critères de la carte
+          </button>
+        </div>
+      )}
+
       {codeValide && (
         <ListeEtablissements
-          key={`${departement}:${page}:${statut}`}
+          key={`${departement}:${page}:${statut}:${codeApe}:${tranche}`}
           departement={departement}
           page={page}
           statut={statut}
+          codeApe={codeApe}
+          tranche={tranche}
         />
       )}
     </>
