@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import libellesNaf from '../data/naf-rev2.json'
 import departements from '../data/departements.json'
+import FicheContact from './FicheContact.jsx'
 
 function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
   const [version, setVersion] = useState(0)
+  const [siretContact, setSiretContact] = useState(null)
   const [resultat, setResultat] = useState(null)
   const [erreur, setErreur] = useState(null)
   const [enCours, setEnCours] = useState(null)
@@ -18,6 +20,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
         const params = new URLSearchParams({ departement, page, statut })
         if (codeApe) params.set('code_ape', codeApe)
         if (tranche) params.set('tranche_effectifs', tranche)
+
         const reponse = await fetch(`/api/etablissements?${params}`, {
           signal: controller.signal,
         })
@@ -89,9 +92,12 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
   if (erreur) return <p role="alert">Impossible de charger les établissements.</p>
   if (!resultat) return <p role="status">Chargement des établissements…</p>
 
+  const contact = resultat.etablissements.find(({ siret }) => siret === siretContact)
+
   return (
     <>
       {erreurTraitement && <p role="alert">{erreurTraitement}</p>}
+
       {resultat.etablissements.length === 0 ? (
         <p>{page === 1 ? 'Aucun établissement pour ce filtre.' : 'Cette page est vide.'}</p>
       ) : (
@@ -102,6 +108,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
               <th scope="col">Entreprise</th>
               <th scope="col">Commune</th>
               <th scope="col">Statut</th>
+              <th scope="col">Contact</th>
             </tr>
           </thead>
           <tbody>
@@ -121,10 +128,31 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
                     </button>
                   )}
                 </td>
+                <td>
+                  <button type="button" onClick={() => setSiretContact(siret)}>
+                    Fiche contact
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+
+      {contact && (
+        <FicheContact
+          key={contact.siret}
+          etablissement={contact}
+          onFermer={() => setSiretContact(null)}
+          onEnregistre={(champs) => {
+            setResultat((courant) => courant && ({
+              ...courant,
+              etablissements: courant.etablissements.map((ligne) =>
+                ligne.siret === contact.siret ? { ...ligne, ...champs } : ligne,
+              ),
+            }))
+          }}
+        />
       )}
 
       {(page > 1 || resultat.pageSuivante) && (
@@ -170,8 +198,7 @@ export default function Prospection() {
         <select
           value={codeValide ? departement : ''}
           onChange={(event) => {
-            const code = event.target.value
-            changerFiltre('departement', code)
+            changerFiltre('departement', event.target.value)
           }}
         >
           <option value="">Choisir un département</option>

@@ -12,6 +12,9 @@ CREATE TABLE etablissements (
   code_ape VARCHAR(6) NULL,
   tranche_effectifs CHAR(2) NULL,
   traite_le DATETIME NULL,
+  site_web VARCHAR(500) NULL,
+  email_professionnel VARCHAR(254) NULL,
+  source_email VARCHAR(500) NULL,
 
   PRIMARY KEY (siret),
   KEY idx_etablissements_siren (siren),
@@ -21,12 +24,12 @@ CREATE TABLE etablissements (
     FOREIGN KEY (siren) REFERENCES entreprises (siren)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE users(
-    id VARCHAR(255) PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
-    password VARCHAR(500) NOT NULL,
-    img_url VARCHAR(500),
-    _isAdmin BOOLEAN DEFAULT FALSE,
-    isConnected BOOLEAN DEFAULT FALSE,
-    role VARCHAR(100) DEFAULT 'Employe' 
-)ENGINE=InnoDB;
+CREATE TABLE users (
+  id VARCHAR(255) PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  password VARCHAR(500) NOT NULL,
+  img_url VARCHAR(500),
+  _isAdmin BOOLEAN DEFAULT FALSE,
+  isConnected BOOLEAN DEFAULT FALSE,
+  role VARCHAR(100) DEFAULT 'Employe'
+) ENGINE=InnoDB;

@@ -25,9 +25,13 @@ exports.importerCsv = async (req, res) => {
 
 exports.lister = async (req, res) => {
   const {
-    departement, page = '1', statut = 'tous',
-    code_ape: ape = '', tranche_effectifs: tranche = '',
+    departement,
+    page = '1',
+    statut = 'tous',
+    code_ape: ape = '',
+    tranche_effectifs: tranche = '',
   } = req.query
+
   const taillePage = 50
   const numeroPage = Number(page)
   const offset = (numeroPage - 1) * taillePage
@@ -36,8 +40,10 @@ exports.lister = async (req, res) => {
     return res.status(400).json({ message: 'Code département invalide.' })
   }
 
-  if (typeof page !== 'string' || !/^[1-9][0-9]*$/.test(page) ||
-      !Number.isSafeInteger(offset)) {
+  if (
+    typeof page !== 'string' || !/^[1-9][0-9]*$/.test(page) ||
+    !Number.isSafeInteger(offset)
+  ) {
     return res.status(400).json({ message: 'Numéro de page invalide.' })
   }
 
@@ -57,7 +63,8 @@ exports.lister = async (req, res) => {
 
   try {
     const [lignes] = await pool.query(
-      `SELECT e.siret, e.commune, en.nom, e.traite_le IS NOT NULL AS traite
+      `SELECT e.siret, e.commune, en.nom, e.traite_le IS NOT NULL AS traite,
+              e.site_web, e.email_professionnel, e.source_email
        FROM etablissements AS e
        JOIN entreprises AS en ON en.siren = e.siren
        WHERE e.departement = ?
@@ -70,7 +77,10 @@ exports.lister = async (req, res) => {
          )
        ORDER BY e.siret
        LIMIT ? OFFSET ?`,
-      [departement, codeApe, codeApe, tranche, tranche, statut, statut, statut, taillePage + 1, offset],
+      [
+        departement, codeApe, codeApe, tranche, tranche,
+        statut, statut, statut, taillePage + 1, offset,
+      ],
     )
 
     return res.json({
@@ -84,6 +94,7 @@ exports.lister = async (req, res) => {
     })
   }
 }
+
 exports.marquerTraite = async (req, res) => {
   const { siret } = req.params
 
@@ -109,6 +120,80 @@ exports.marquerTraite = async (req, res) => {
     return res.json({ siret, traite_le: ligne.traite_le })
   } catch (error) {
     console.error('Erreur SQL pendant la mise à jour du traitement', error)
-    return res.status(500).json({ message: 'Impossible de mettre à jour le statut.' })
+    return res.status(500).json({
+      message: 'Impossible de mettre à jour le statut.',
+    })
+  }
+}
+
+exports.enregistrerContact = async (req, res) => {
+  const { siret } = req.params
+  if (!/^\d{14}$/.test(siret)) {
+    return res.status(400).json({ message: 'SIRET invalide.' })
+  }
+
+  const valeurs = [
+    req.body?.site_web,
+    req.body?.email_professionnel,
+    req.body?.source_email,
+  ]
+
+  if (!valeurs.every((valeur) => typeof valeur === 'string')) {
+    return res.status(400).json({ message: 'Champs de contact invalides.' })
+  }
+
+  const [siteWeb, email, source] = valeurs.map((valeur) => valeur.trim())
+  if (siteWeb.length > 500 || email.length > 254 || source.length > 500) {
+    return res.status(400).json({
+      message: 'Un champ dépasse sa longueur maximale.',
+    })
+  }
+
+  if (siteWeb) {
+    try {
+      const url = new URL(siteWeb)
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error()
+    } catch {
+      return res.status(400).json({
+        message: 'Indique une adresse web commençant par http:// ou https://.',
+      })
+    }
+  }
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ message: 'Adresse e-mail invalide.' })
+  }
+
+  const contact = {
+    site_web: siteWeb || null,
+    email_professionnel: email || null,
+    source_email: source || null,
+  }
+
+  try {
+    const [resultat] = await pool.execute(
+      `UPDATE etablissements
+       SET site_web = ?, email_professionnel = ?, source_email = ?
+       WHERE siret = ?`,
+      [...Object.values(contact), siret],
+    )
+
+    if (resultat.affectedRows === 0) {
+      const [[ligne]] = await pool.execute(
+        'SELECT siret FROM etablissements WHERE siret = ?',
+        [siret],
+      )
+
+      if (!ligne) {
+        return res.status(404).json({ message: 'Établissement introuvable.' })
+      }
+    }
+
+    return res.json(contact)
+  } catch (error) {
+    console.error('Erreur SQL pendant la mise à jour du contact', error)
+    return res.status(500).json({
+      message: 'Impossible d’enregistrer le contact.',
+    })
   }
 }
