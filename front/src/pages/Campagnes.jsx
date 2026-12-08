@@ -17,10 +17,62 @@ function personnaliser(texte, contact) {
   )
 }
 
+const cleBrouillon = 'prospection.campagnes.brouillon.v1'
+
+function lireBrouillon() {
+  const vide = { departement: '', objet: '', message: '', selection: [] }
+
+  try {
+    const brouillon = JSON.parse(localStorage.getItem(cleBrouillon))
+    if (!brouillon || typeof brouillon.objet !== 'string' ||
+        typeof brouillon.message !== 'string' ||
+        (brouillon.departement !== '' && !Object.hasOwn(departements, brouillon.departement)) ||
+        !Array.isArray(brouillon.selection)) {
+      return vide
+    }
+
+    return brouillon
+  } catch {
+    return vide
+  }
+}
+
 export default function Campagnes() {
-  const [departement, setDepartement] = useState('')
-  const [objet, setObjet] = useState('')
-  const [message, setMessage] = useState('')
+  const [brouillon, setBrouillon] = useState(lireBrouillon)
+  const [retour, setRetour] = useState(null)
+  const { departement, objet, message, selection } = brouillon
+
+  function modifier(champs) {
+    setRetour(null)
+    setBrouillon((courant) => ({ ...courant, ...champs }))
+  }
+
+  function enregistrer() {
+    try {
+      localStorage.setItem(cleBrouillon, JSON.stringify(brouillon))
+      setRetour({ texte: 'Brouillon enregistré.', erreur: false })
+    } catch {
+      setRetour({ texte: 'Impossible d’enregistrer le brouillon dans ce navigateur.', erreur: true })
+    }
+  }
+
+  function basculerContact(contact) {
+    const email = contact.email_professionnel.trim().toLowerCase()
+    setRetour(null)
+    setBrouillon((courant) => {
+      const selection = courant.selection.some((ligne) => ligne.email === email)
+        ? courant.selection.filter((ligne) => ligne.email !== email)
+        : [...courant.selection, {
+            siret: contact.siret,
+            nom: contact.nom,
+            commune: contact.commune,
+            email_professionnel: contact.email_professionnel,
+            email,
+          }]
+
+      return { ...courant, selection }
+    })
+  }
 
   return (
     <>
@@ -30,7 +82,7 @@ export default function Campagnes() {
         Département{' '}
         <select
           value={departement}
-          onChange={(event) => setDepartement(event.target.value)}
+          onChange={(event) => modifier({ departement: event.target.value, selection: [] })}
         >
           <option value="">Choisir un département</option>
           {choixDepartements.map(([code, nom]) => (
@@ -42,7 +94,7 @@ export default function Campagnes() {
       <div>
         <label>
           Objet{' '}
-          <input value={objet} onChange={(event) => setObjet(event.target.value)} />
+          <input value={objet} onChange={(event) => modifier({ objet: event.target.value })} />
         </label>
       </div>
 
@@ -52,7 +104,7 @@ export default function Campagnes() {
           <textarea
             rows={8}
             value={message}
-            onChange={(event) => setMessage(event.target.value)}
+            onChange={(event) => modifier({ message: event.target.value })}
           />
         </label>
       </div>
@@ -62,34 +114,26 @@ export default function Campagnes() {
         <code>{'{{commune}}'}</code> dans l’objet et le message.
       </p>
 
+      <button type="button" onClick={enregistrer}>Enregistrer le brouillon</button>
+      {retour && <p role={retour.erreur ? 'alert' : 'status'}>{retour.texte}</p>}
+
       {departement && (
         <Destinataires
           key={departement}
           departement={departement}
           objet={objet}
           message={message}
+          selection={selection}
+          basculerContact={basculerContact}
         />
       )}
     </>
   )
 }
 
-function Destinataires({ departement, objet, message }) {
+function Destinataires({ departement, objet, message, selection, basculerContact }) {
   const [page, setPage] = useState(1)
-  const [selection, setSelection] = useState([])
   const [emailApercu, setEmailApercu] = useState('')
-
-  function basculerContact(contact) {
-    const email = contact.email_professionnel.trim().toLowerCase()
-
-    setSelection((courante) => {
-      if (courante.some((ligne) => ligne.email === email)) {
-        return courante.filter((ligne) => ligne.email !== email)
-      }
-
-      return [...courante, { ...contact, email }]
-    })
-  }
 
   const apercu = selection.find(({ email }) => email === emailApercu) ?? selection[0]
 
@@ -127,6 +171,10 @@ function Destinataires({ departement, objet, message }) {
           </label>
           <p><strong>Objet</strong> {personnaliser(objet, apercu)}</p>
           <p style={{ whiteSpace: 'pre-wrap' }}>{personnaliser(message, apercu)}</p>
+          <EnvoiTest
+            objet={personnaliser(objet, apercu)}
+            message={personnaliser(message, apercu)}
+          />
         </section>
       )}
     </>
@@ -218,5 +266,51 @@ function PageContacts({ departement, page, setPage, selection, basculerContact }
         </nav>
       )}
     </>
+  )
+}
+
+function EnvoiTest({ objet, message }) {
+  const [enCours, setEnCours] = useState(false)
+  const [retour, setRetour] = useState(null)
+
+  async function envoyerTest() {
+    setEnCours(true)
+    setRetour(null)
+
+    try {
+      const reponse = await fetch('/api/campagnes/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ objet, message }),
+      })
+      const resultat = await reponse.json().catch(() => null)
+
+      if (reponse.status === 401 || reponse.status === 403) {
+        throw new Error('Reconnecte-toi pour envoyer le test.')
+      }
+
+      if (!reponse.ok || !resultat?.message) {
+        throw new Error(resultat?.message ?? 'Impossible d’envoyer le test.')
+      }
+
+      setRetour({ texte: resultat.message, erreur: false })
+    } catch (error) {
+      setRetour({ texte: error.message, erreur: true })
+    } finally {
+      setEnCours(false)
+    }
+  }
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={envoyerTest}
+        disabled={enCours || !objet.trim() || !message.trim()}
+      >
+        {enCours ? 'Envoi en cours…' : 'Envoyer un test'}
+      </button>
+      {retour && <p role={retour.erreur ? 'alert' : 'status'}>{retour.texte}</p>}
+    </div>
   )
 }

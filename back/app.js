@@ -7,6 +7,8 @@ const userRoutes = require('./routes/users_routes')
 const departementRoutes = require('./routes/departements_routes')
 const etablissementRoutes = require('./routes/etablissements_routes')
 
+const campagneRoutes = require('./routes/campagnes_routes')
+
 const app = express()
 
 app.use(cors({
@@ -26,5 +28,7 @@ app.use('/api/welcome', (_req, res) => {
 app.use('/api/auth', userRoutes)
 app.use('/api/departements', departementRoutes)
 app.use('/api/etablissements', etablissementRoutes)
+
+app.use('/api/campagnes', campagneRoutes)
 
 module.exports = app
