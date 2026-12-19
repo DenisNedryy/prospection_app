@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import HistoriqueEnvois from './HistoriqueEnvois.jsx'
 import departements from '../data/departements.json'
 
 const choixDepartements = Object.entries(departements)
   .sort(([codeA], [codeB]) => codeA.localeCompare(codeB))
+
+const cleBrouillon = 'prospection.campagnes.brouillon.v1'
 
 function personnaliser(texte, contact) {
   const valeurs = {
@@ -16,8 +19,6 @@ function personnaliser(texte, contact) {
     (_, champ) => valeurs[champ],
   )
 }
-
-const cleBrouillon = 'prospection.campagnes.brouillon.v1'
 
 function lireBrouillon() {
   const vide = { departement: '', objet: '', message: '', selection: [] }
@@ -44,6 +45,7 @@ function lireBrouillon() {
 export default function Campagnes() {
   const [brouillon, setBrouillon] = useState(lireBrouillon)
   const [retour, setRetour] = useState(null)
+  const [versionHistorique, setVersionHistorique] = useState(0)
   const { departement, objet, message, selection } = brouillon
 
   function modifier(champs) {
@@ -80,6 +82,10 @@ export default function Campagnes() {
 
       return { ...courant, selection }
     })
+  }
+
+  function actualiserHistorique() {
+    setVersionHistorique((version) => version + 1)
   }
 
   return (
@@ -140,13 +146,23 @@ export default function Campagnes() {
           message={message}
           selection={selection}
           basculerContact={basculerContact}
+          actualiserHistorique={actualiserHistorique}
         />
       )}
+
+      <HistoriqueEnvois key={versionHistorique} />
     </>
   )
 }
 
-function Destinataires({ departement, objet, message, selection, basculerContact }) {
+function Destinataires({
+  departement,
+  objet,
+  message,
+  selection,
+  basculerContact,
+  actualiserHistorique,
+}) {
   const [page, setPage] = useState(1)
   const [emailApercu, setEmailApercu] = useState('')
 
@@ -169,6 +185,7 @@ function Destinataires({ departement, objet, message, selection, basculerContact
       {apercu && (
         <section aria-labelledby="titre-apercu">
           <h2 id="titre-apercu">Aperçu du message</h2>
+
           <label>
             Destinataire{' '}
             <select
@@ -184,14 +201,18 @@ function Destinataires({ departement, objet, message, selection, basculerContact
               ))}
             </select>
           </label>
+
           <p><strong>Objet</strong> {personnaliser(objet, apercu)}</p>
           <p style={{ whiteSpace: 'pre-wrap' }}>{personnaliser(message, apercu)}</p>
+
           <EnvoiIndividuel
             key={apercu.siret}
             contact={apercu}
             objet={personnaliser(objet, apercu)}
             message={personnaliser(message, apercu)}
+            actualiserHistorique={actualiserHistorique}
           />
+
           <EnvoiTest
             objet={personnaliser(objet, apercu)}
             message={personnaliser(message, apercu)}
@@ -336,7 +357,7 @@ function EnvoiTest({ objet, message }) {
   )
 }
 
-function EnvoiIndividuel({ contact, objet, message }) {
+function EnvoiIndividuel({ contact, objet, message, actualiserHistorique }) {
   const [enCours, setEnCours] = useState(false)
   const [retour, setRetour] = useState(null)
 
@@ -373,6 +394,7 @@ function EnvoiIndividuel({ contact, objet, message }) {
       setRetour({ texte: error.message, erreur: true })
     } finally {
       setEnCours(false)
+      actualiserHistorique()
     }
   }
 
