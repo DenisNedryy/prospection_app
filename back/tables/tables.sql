@@ -33,3 +33,13 @@ CREATE TABLE users (
   isConnected BOOLEAN DEFAULT FALSE,
   role VARCHAR(100) DEFAULT 'Employe'
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS campagnes_envois (
+  cle CHAR(64) CHARACTER SET ascii PRIMARY KEY,
+  utilisateur_id VARCHAR(255) NOT NULL,
+  siret CHAR(14) NOT NULL,
+  destinataire VARCHAR(254) NOT NULL,
+  objet VARCHAR(200) NOT NULL,
+  statut ENUM('en_cours', 'accepte', 'incertain') NOT NULL,
+  cree_le TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

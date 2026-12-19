@@ -24,10 +24,14 @@ function lireBrouillon() {
 
   try {
     const brouillon = JSON.parse(localStorage.getItem(cleBrouillon))
-    if (!brouillon || typeof brouillon.objet !== 'string' ||
-        typeof brouillon.message !== 'string' ||
-        (brouillon.departement !== '' && !Object.hasOwn(departements, brouillon.departement)) ||
-        !Array.isArray(brouillon.selection)) {
+
+    if (
+      !brouillon ||
+      typeof brouillon.objet !== 'string' ||
+      typeof brouillon.message !== 'string' ||
+      (brouillon.departement !== '' && !Object.hasOwn(departements, brouillon.departement)) ||
+      !Array.isArray(brouillon.selection)
+    ) {
       return vide
     }
 
@@ -52,12 +56,16 @@ export default function Campagnes() {
       localStorage.setItem(cleBrouillon, JSON.stringify(brouillon))
       setRetour({ texte: 'Brouillon enregistré.', erreur: false })
     } catch {
-      setRetour({ texte: 'Impossible d’enregistrer le brouillon dans ce navigateur.', erreur: true })
+      setRetour({
+        texte: 'Impossible d’enregistrer le brouillon dans ce navigateur.',
+        erreur: true,
+      })
     }
   }
 
   function basculerContact(contact) {
     const email = contact.email_professionnel.trim().toLowerCase()
+
     setRetour(null)
     setBrouillon((courant) => {
       const selection = courant.selection.some((ligne) => ligne.email === email)
@@ -82,7 +90,9 @@ export default function Campagnes() {
         Département{' '}
         <select
           value={departement}
-          onChange={(event) => modifier({ departement: event.target.value, selection: [] })}
+          onChange={(event) => {
+            modifier({ departement: event.target.value, selection: [] })
+          }}
         >
           <option value="">Choisir un département</option>
           {choixDepartements.map(([code, nom]) => (
@@ -94,7 +104,10 @@ export default function Campagnes() {
       <div>
         <label>
           Objet{' '}
-          <input value={objet} onChange={(event) => modifier({ objet: event.target.value })} />
+          <input
+            value={objet}
+            onChange={(event) => modifier({ objet: event.target.value })}
+          />
         </label>
       </div>
 
@@ -114,7 +127,9 @@ export default function Campagnes() {
         <code>{'{{commune}}'}</code> dans l’objet et le message.
       </p>
 
-      <button type="button" onClick={enregistrer}>Enregistrer le brouillon</button>
+      <button type="button" onClick={enregistrer}>
+        Enregistrer le brouillon
+      </button>
       {retour && <p role={retour.erreur ? 'alert' : 'status'}>{retour.texte}</p>}
 
       {departement && (
@@ -171,6 +186,12 @@ function Destinataires({ departement, objet, message, selection, basculerContact
           </label>
           <p><strong>Objet</strong> {personnaliser(objet, apercu)}</p>
           <p style={{ whiteSpace: 'pre-wrap' }}>{personnaliser(message, apercu)}</p>
+          <EnvoiIndividuel
+            key={apercu.siret}
+            contact={apercu}
+            objet={personnaliser(objet, apercu)}
+            message={personnaliser(message, apercu)}
+          />
           <EnvoiTest
             objet={personnaliser(objet, apercu)}
             message={personnaliser(message, apercu)}
@@ -309,6 +330,60 @@ function EnvoiTest({ objet, message }) {
         disabled={enCours || !objet.trim() || !message.trim()}
       >
         {enCours ? 'Envoi en cours…' : 'Envoyer un test'}
+      </button>
+      {retour && <p role={retour.erreur ? 'alert' : 'status'}>{retour.texte}</p>}
+    </div>
+  )
+}
+
+function EnvoiIndividuel({ contact, objet, message }) {
+  const [enCours, setEnCours] = useState(false)
+  const [retour, setRetour] = useState(null)
+
+  async function envoyer() {
+    const adresse = contact.email_professionnel
+    if (!window.confirm(`Envoyer « ${objet} » à ${adresse} ?`)) return
+
+    setEnCours(true)
+    setRetour(null)
+
+    try {
+      const reponse = await fetch('/api/campagnes/envoi-individuel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          siret: contact.siret,
+          adresseConfirmee: adresse,
+          objet,
+          message,
+        }),
+      })
+      const resultat = await reponse.json().catch(() => null)
+
+      if (reponse.status === 401 || reponse.status === 403) {
+        throw new Error('Reconnecte-toi pour envoyer le message.')
+      }
+
+      if (!reponse.ok || !resultat?.message) {
+        throw new Error(resultat?.message ?? 'Impossible de confirmer le résultat de l’envoi.')
+      }
+
+      setRetour({ texte: resultat.message, erreur: false })
+    } catch (error) {
+      setRetour({ texte: error.message, erreur: true })
+    } finally {
+      setEnCours(false)
+    }
+  }
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={envoyer}
+        disabled={enCours || !objet.trim() || !message.trim()}
+      >
+        {enCours ? 'Envoi en cours…' : 'Envoyer à ce destinataire'}
       </button>
       {retour && <p role={retour.erreur ? 'alert' : 'status'}>{retour.texte}</p>}
     </div>
