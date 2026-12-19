@@ -15,7 +15,7 @@ const statutsEnvoi = {
   incertain: 'Incertain',
 }
 
-function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
+function ListeEtablissements({ departement, page, statut, codeApe, tranche, filtreContact }) {
   const [version, setVersion] = useState(0)
   const [siretContact, setSiretContact] = useState(null)
   const [resultat, setResultat] = useState(null)
@@ -28,7 +28,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
 
     async function charger() {
       try {
-        const params = new URLSearchParams({ departement, page, statut })
+        const params = new URLSearchParams({ departement, page, statut, contact: filtreContact })
         if (codeApe) params.set('code_ape', codeApe)
         if (tranche) params.set('tranche_effectifs', tranche)
 
@@ -52,7 +52,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
 
     charger()
     return () => controller.abort()
-  }, [departement, page, statut, codeApe, tranche, version])
+  }, [departement, page, statut, codeApe, tranche, filtreContact, version])
 
   async function marquerTraite(siret) {
     setEnCours(siret)
@@ -90,7 +90,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
   }
 
   function lienPage(numero) {
-    const params = new URLSearchParams({ departement, page: numero, statut })
+    const params = new URLSearchParams({ departement, page: numero, statut, contact: filtreContact })
     if (codeApe) params.set('code_ape', codeApe)
     if (tranche) params.set('tranche_effectifs', tranche)
     return `/prospection?${params}`
@@ -200,6 +200,10 @@ export default function Prospection() {
   const statut = ['a-traiter', 'traites'].includes(statutDemande)
     ? statutDemande
     : 'tous'
+  const contactDemande = params.get('contact')
+  const filtreContact = ['contactes', 'sans-envoi-accepte'].includes(contactDemande)
+    ? contactDemande
+    : 'tous'
   const pageDemandee = Number(params.get('page') ?? 1)
   const page = Number.isSafeInteger(pageDemandee) && pageDemandee > 0
     ? pageDemandee
@@ -250,6 +254,22 @@ export default function Prospection() {
         </select>
       </label>
 
+      <label>
+        Déjà contacté{' '}
+        <select
+          value={filtreContact}
+          disabled={!codeValide}
+          onChange={(event) => {
+            const valeur = event.target.value
+            changerFiltre('contact', valeur === 'tous' ? '' : valeur)
+          }}
+        >
+          <option value="tous">Tous</option>
+          <option value="contactes">Avec un envoi accepté</option>
+          <option value="sans-envoi-accepte">Sans envoi accepté</option>
+        </select>
+      </label>
+
       {(codeApe || tranche) && (
         <div>
           {codeApe && <p>Activité appliquée : {libellesNaf[codeApe] ?? codeApe} ({codeApe})</p>}
@@ -268,12 +288,13 @@ export default function Prospection() {
 
       {codeValide && (
         <ListeEtablissements
-          key={`${departement}:${page}:${statut}:${codeApe}:${tranche}`}
+          key={`${departement}:${page}:${statut}:${codeApe}:${tranche}:${filtreContact}`}
           departement={departement}
           page={page}
           statut={statut}
           codeApe={codeApe}
           tranche={tranche}
+          filtreContact={filtreContact}
         />
       )}
     </>

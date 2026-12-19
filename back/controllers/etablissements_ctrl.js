@@ -28,6 +28,7 @@ exports.lister = async (req, res) => {
     departement,
     page = '1',
     statut = 'tous',
+    contact = 'tous',
     code_ape: ape = '',
     tranche_effectifs: tranche = '',
   } = req.query
@@ -51,6 +52,10 @@ exports.lister = async (req, res) => {
     return res.status(400).json({ message: 'Statut invalide.' })
   }
 
+  if (!['tous', 'contactes', 'sans-envoi-accepte'].includes(contact)) {
+    return res.status(400).json({ message: 'Filtre de contact invalide.' })
+  }
+
   if (typeof ape !== 'string' || (ape && !/^\d{2}\.?\d{2}[a-z]$/i.test(ape))) {
     return res.status(400).json({ message: 'Code APE invalide.' })
   }
@@ -60,6 +65,16 @@ exports.lister = async (req, res) => {
   }
 
   const codeApe = ape.toUpperCase().replace(/^(\d{2})\.?(\d{2}[A-Z])$/, '$1.$2')
+
+  const filtreContact = contact === 'tous' ? '' : `
+    AND ${contact === 'contactes' ? 'EXISTS' : 'NOT EXISTS'} (
+      SELECT 1
+      FROM campagnes_envois AS envoi
+      WHERE envoi.siret = e.siret
+        AND envoi.utilisateur_id = ?
+        AND envoi.statut = 'accepte'
+    )`
+  const parametresContact = contact === 'tous' ? [] : [req.auth.userId]
 
   try {
     const [lignes] = await pool.query(
@@ -84,11 +99,12 @@ exports.lister = async (req, res) => {
            OR (? = 'a-traiter' AND e.traite_le IS NULL)
            OR (? = 'traites' AND e.traite_le IS NOT NULL)
          )
+         ${filtreContact}
        ORDER BY e.siret
        LIMIT ? OFFSET ?`,
       [
         req.auth.userId, departement, codeApe, codeApe, tranche, tranche,
-        statut, statut, statut, taillePage + 1, offset,
+        statut, statut, statut, ...parametresContact, taillePage + 1, offset,
       ],
     )
 
