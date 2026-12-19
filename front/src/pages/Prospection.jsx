@@ -4,6 +4,17 @@ import libellesNaf from '../data/naf-rev2.json'
 import departements from '../data/departements.json'
 import FicheContact from './FicheContact.jsx'
 
+const formatDateEnvoi = new Intl.DateTimeFormat('fr-FR', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
+
+const statutsEnvoi = {
+  en_cours: 'En cours',
+  accepte: 'Accepté par le SMTP',
+  incertain: 'Incertain',
+}
+
 function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
   const [version, setVersion] = useState(0)
   const [siretContact, setSiretContact] = useState(null)
@@ -108,11 +119,14 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
               <th scope="col">Entreprise</th>
               <th scope="col">Commune</th>
               <th scope="col">Statut</th>
+              <th scope="col">Dernier envoi</th>
               <th scope="col">Contact</th>
             </tr>
           </thead>
           <tbody>
-            {resultat.etablissements.map(({ siret, nom, commune, traite }) => (
+            {resultat.etablissements.map(({
+              siret, nom, commune, traite, dernier_envoi_le, dernier_envoi_statut,
+            }) => (
               <tr key={siret}>
                 <td>{siret}</td>
                 <td>{nom || '—'}</td>
@@ -127,6 +141,17 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche }) {
                       {enCours === siret ? 'Enregistrement…' : 'Marquer comme traité'}
                     </button>
                   )}
+                </td>
+                <td>
+                  {dernier_envoi_le ? (
+                    <>
+                      <time dateTime={dernier_envoi_le}>
+                        {formatDateEnvoi.format(new Date(dernier_envoi_le))}
+                      </time>
+                      <br />
+                      {statutsEnvoi[dernier_envoi_statut]}
+                    </>
+                  ) : 'Aucun envoi'}
                 </td>
                 <td>
                   <button type="button" onClick={() => setSiretContact(siret)}>

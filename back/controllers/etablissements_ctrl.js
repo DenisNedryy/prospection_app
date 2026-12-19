@@ -64,9 +64,18 @@ exports.lister = async (req, res) => {
   try {
     const [lignes] = await pool.query(
       `SELECT e.siret, e.commune, en.nom, e.traite_le IS NOT NULL AS traite,
-              e.site_web, e.email_professionnel, e.source_email
+              e.site_web, e.email_professionnel, e.source_email,
+              dernier.cree_le AS dernier_envoi_le,
+              dernier.statut AS dernier_envoi_statut
        FROM etablissements AS e
        JOIN entreprises AS en ON en.siren = e.siren
+       LEFT JOIN campagnes_envois AS dernier ON dernier.cle = (
+         SELECT historique.cle
+         FROM campagnes_envois AS historique
+         WHERE historique.siret = e.siret AND historique.utilisateur_id = ?
+         ORDER BY historique.cree_le DESC, historique.cle DESC
+         LIMIT 1
+       )
        WHERE e.departement = ?
          AND (? = '' OR e.code_ape = ?)
          AND (? = '' OR e.tranche_effectifs = ?)
@@ -78,7 +87,7 @@ exports.lister = async (req, res) => {
        ORDER BY e.siret
        LIMIT ? OFFSET ?`,
       [
-        departement, codeApe, codeApe, tranche, tranche,
+        req.auth.userId, departement, codeApe, codeApe, tranche, tranche,
         statut, statut, statut, taillePage + 1, offset,
       ],
     )
