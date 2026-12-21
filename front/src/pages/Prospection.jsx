@@ -171,7 +171,11 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche, filt
           departement={departement}
           onFermer={() => {
             setSiretContact(null)
-            if (filtreEmail === 'sans-email' && contact.email_professionnel?.trim()) {
+            const adresse = contact.email_professionnel?.trim()
+            if (
+              (filtreEmail === 'sans-email' && adresse) ||
+              (filtreEmail === 'verifie' && (!adresse || contact.statut_email !== 'verifie'))
+            ) {
               setResultat(null)
               setVersion((courante) => courante + 1)
             }
@@ -211,7 +215,8 @@ export default function Prospection() {
   const filtreContact = ['contactes', 'sans-envoi-accepte'].includes(contactDemande)
     ? contactDemande
     : 'tous'
-  const filtreEmail = params.get('email') === 'sans-email' ? 'sans-email' : 'tous'
+  const emailDemande = params.get('email')
+  const filtreEmail = ['sans-email', 'verifie'].includes(emailDemande) ? emailDemande : 'tous'
   const pageDemandee = Number(params.get('page') ?? 1)
   const page = Number.isSafeInteger(pageDemandee) && pageDemandee > 0
     ? pageDemandee
@@ -289,6 +294,7 @@ export default function Prospection() {
         >
           <option value="tous">Tous</option>
           <option value="sans-email">Sans e-mail</option>
+          <option value="verifie">E-mail vérifié</option>
         </select>
       </label>
 

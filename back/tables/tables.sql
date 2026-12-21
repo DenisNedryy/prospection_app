@@ -15,6 +15,8 @@ CREATE TABLE etablissements (
   site_web VARCHAR(500) NULL,
   email_professionnel VARCHAR(254) NULL,
   source_email VARCHAR(500) NULL,
+  statut_email ENUM('a_verifier', 'verifie', 'invalide') NOT NULL DEFAULT 'a_verifier',
+  email_verifie_le DATETIME NULL,
 
   PRIMARY KEY (siret),
   KEY idx_etablissements_siren (siren),

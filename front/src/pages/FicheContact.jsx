@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
+const formatDateVerification = new Intl.DateTimeFormat('fr-FR', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
+
 export default function FicheContact({ etablissement, departement, onFermer, onEnregistre }) {
   const adresseEnregistree = etablissement.email_professionnel?.trim()
   const recherche = [etablissement.nom || etablissement.siret, etablissement.commune, 'site officiel']
     .filter(Boolean).join(' ')
   const lienRecherche = `https://www.google.com/search?${new URLSearchParams({ q: recherche })}`
+  const [adresseSaisie, setAdresseSaisie] = useState(etablissement.email_professionnel ?? '')
+  const [statut, setStatut] = useState(etablissement.statut_email ?? 'a_verifier')
+  const adresseStable = Boolean(adresseEnregistree && adresseSaisie.trim() === adresseEnregistree)
   const titre = useRef(null)
   const [enCours, setEnCours] = useState(false)
   const [message, setMessage] = useState('')
@@ -39,6 +47,8 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
         throw new Error(resultat?.message ?? 'Impossible d’enregistrer le contact.')
       }
 
+      setAdresseSaisie(resultat.email_professionnel ?? '')
+      setStatut(resultat.statut_email)
       onEnregistre(resultat)
       setMessage('Contact enregistré.')
     } catch (error) {
@@ -82,7 +92,13 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
                 name="email_professionnel"
                 type="email"
                 maxLength={254}
-                defaultValue={etablissement.email_professionnel ?? ''}
+                value={adresseSaisie}
+                onChange={(event) => {
+                  setAdresseSaisie(event.target.value)
+                  setStatut(event.target.value.trim() === adresseEnregistree
+                    ? etablissement.statut_email ?? 'a_verifier'
+                    : 'a_verifier')
+                }}
               />
             </label>
           </div>
@@ -95,6 +111,25 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
                 defaultValue={etablissement.source_email ?? ''}
               />
             </label>
+          </div>
+          <div>
+            <label>
+              Vérification de l’e-mail{' '}
+              <select
+                name="statut_email"
+                value={statut}
+                disabled={!adresseStable}
+                onChange={(event) => setStatut(event.target.value)}
+              >
+                <option value="a_verifier">À vérifier</option>
+                <option value="verifie">Vérifiée</option>
+                <option value="invalide">Invalide</option>
+              </select>
+            </label>
+            {!adresseStable && <p>Enregistre l’adresse avant de renseigner sa vérification.</p>}
+            {adresseStable && etablissement.email_verifie_le && (
+              <p>Dernière vérification {formatDateVerification.format(new Date(etablissement.email_verifie_le))}</p>
+            )}
           </div>
           <button type="submit">{enCours ? 'Enregistrement…' : 'Enregistrer'}</button>
           <button type="button" onClick={onFermer}>Fermer</button>

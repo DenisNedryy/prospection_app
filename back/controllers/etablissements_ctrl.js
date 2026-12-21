@@ -1,6 +1,8 @@
 const pool = require('../connection/sqlConnection')
 const { importer } = require('../import-etablissements')
 
+const statutsEmail = ['a_verifier', 'verifie', 'invalide']
+
 exports.importerCsv = async (req, res) => {
   if (typeof req.body !== 'string' || !req.body.trim()) {
     return res.status(400).json({
@@ -57,7 +59,7 @@ exports.lister = async (req, res) => {
     return res.status(400).json({ message: 'Filtre de contact invalide.' })
   }
 
-  if (!['tous', 'sans-email'].includes(email)) {
+  if (!['tous', 'sans-email', 'verifie'].includes(email)) {
     return res.status(400).json({ message: 'Filtre e-mail invalide.' })
   }
 
@@ -85,6 +87,7 @@ exports.lister = async (req, res) => {
     const [lignes] = await pool.query(
       `SELECT e.siret, e.commune, en.nom, e.traite_le IS NOT NULL AS traite,
               e.site_web, e.email_professionnel, e.source_email,
+              e.statut_email, e.email_verifie_le,
               dernier.cree_le AS dernier_envoi_le,
               dernier.statut AS dernier_envoi_statut
        FROM etablissements AS e
@@ -104,13 +107,18 @@ exports.lister = async (req, res) => {
            OR (? = 'a-traiter' AND e.traite_le IS NULL)
            OR (? = 'traites' AND e.traite_le IS NOT NULL)
          )
-         AND (? = 'tous' OR NULLIF(TRIM(e.email_professionnel), '') IS NULL)
+         AND (
+           ? = 'tous'
+           OR (? = 'sans-email' AND NULLIF(TRIM(e.email_professionnel), '') IS NULL)
+           OR (? = 'verifie' AND e.statut_email = 'verifie'
+               AND NULLIF(TRIM(e.email_professionnel), '') IS NOT NULL)
+         )
          ${filtreContact}
        ORDER BY e.siret
        LIMIT ? OFFSET ?`,
       [
         req.auth.userId, departement, codeApe, codeApe, tranche, tranche,
-        statut, statut, statut, email, ...parametresContact, taillePage + 1, offset,
+        statut, statut, statut, email, email, email, ...parametresContact, taillePage + 1, offset,
       ],
     )
 
@@ -195,29 +203,43 @@ exports.enregistrerContact = async (req, res) => {
     return res.status(400).json({ message: 'Adresse e-mail invalide.' })
   }
 
-  const contact = {
-    site_web: siteWeb || null,
-    email_professionnel: email || null,
-    source_email: source || null,
+  const statut = req.body.statut_email
+  if (statut !== undefined && !statutsEmail.includes(statut)) {
+    return res.status(400).json({ message: 'Statut de vérification invalide.' })
   }
 
+  const adresse = email || null
+
   try {
-    const [resultat] = await pool.execute(
+    await pool.execute(
       `UPDATE etablissements
-       SET site_web = ?, email_professionnel = ?, source_email = ?
+       SET email_verifie_le = CASE
+             WHEN ? IS NULL OR NOT (BINARY email_professionnel <=> BINARY ?)
+               OR ? = 'a_verifier' THEN NULL
+             WHEN ? IS NOT NULL AND ? <> statut_email THEN CURRENT_TIMESTAMP
+             ELSE email_verifie_le
+           END,
+           statut_email = CASE
+             WHEN ? IS NULL OR NOT (BINARY email_professionnel <=> BINARY ?)
+               THEN 'a_verifier'
+             ELSE COALESCE(?, statut_email)
+           END,
+           site_web = ?, source_email = ?, email_professionnel = ?
        WHERE siret = ?`,
-      [...Object.values(contact), siret],
+      [
+        adresse, adresse, statut ?? null, statut ?? null, statut ?? null,
+        adresse, adresse, statut ?? null, siteWeb || null, source || null, adresse, siret,
+      ],
     )
 
-    if (resultat.affectedRows === 0) {
-      const [[ligne]] = await pool.execute(
-        'SELECT siret FROM etablissements WHERE siret = ?',
-        [siret],
-      )
+    const [[contact]] = await pool.execute(
+      `SELECT site_web, email_professionnel, source_email, statut_email, email_verifie_le
+       FROM etablissements WHERE siret = ?`,
+      [siret],
+    )
 
-      if (!ligne) {
-        return res.status(404).json({ message: 'Établissement introuvable.' })
-      }
+    if (!contact) {
+      return res.status(404).json({ message: 'Établissement introuvable.' })
     }
 
     return res.json(contact)
