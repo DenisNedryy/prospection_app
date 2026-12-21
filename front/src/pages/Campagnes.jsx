@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import HistoriqueEnvois from './HistoriqueEnvois.jsx'
 import departements from '../data/departements.json'
 
 const choixDepartements = Object.entries(departements)
   .sort(([codeA], [codeB]) => codeA.localeCompare(codeB))
-
-const cleBrouillon = 'prospection.campagnes.brouillon.v1'
 
 function personnaliser(texte, contact) {
   const valeurs = {
@@ -20,19 +18,17 @@ function personnaliser(texte, contact) {
   )
 }
 
+const cleBrouillon = 'prospection.campagnes.brouillon.v1'
+
 function lireBrouillon() {
   const vide = { departement: '', objet: '', message: '', selection: [] }
 
   try {
     const brouillon = JSON.parse(localStorage.getItem(cleBrouillon))
-
-    if (
-      !brouillon ||
-      typeof brouillon.objet !== 'string' ||
-      typeof brouillon.message !== 'string' ||
-      (brouillon.departement !== '' && !Object.hasOwn(departements, brouillon.departement)) ||
-      !Array.isArray(brouillon.selection)
-    ) {
+    if (!brouillon || typeof brouillon.objet !== 'string' ||
+        typeof brouillon.message !== 'string' ||
+        (brouillon.departement !== '' && !Object.hasOwn(departements, brouillon.departement)) ||
+        !Array.isArray(brouillon.selection)) {
       return vide
     }
 
@@ -43,9 +39,35 @@ function lireBrouillon() {
 }
 
 export default function Campagnes() {
-  const [brouillon, setBrouillon] = useState(lireBrouillon)
-  const [retour, setRetour] = useState(null)
+  const { key, state } = useLocation()
+  const contact = state?.contactAPreparer
+  const adresse = contact?.email_professionnel?.trim()
+
+  if (adresse && /^\d{14}$/.test(contact.siret) &&
+      Object.hasOwn(departements, contact.departement)) {
+    const brouillon = {
+      departement: contact.departement,
+      objet: '',
+      message: '',
+      selection: [{
+        siret: contact.siret,
+        nom: contact.nom,
+        commune: contact.commune,
+        email_professionnel: adresse,
+        email: adresse.toLowerCase(),
+      }],
+    }
+
+    return <EditeurCampagne key={key} brouillonInitial={brouillon} />
+  }
+
+  return <EditeurCampagne key="brouillon" />
+}
+
+function EditeurCampagne({ brouillonInitial }) {
   const [versionHistorique, setVersionHistorique] = useState(0)
+  const [brouillon, setBrouillon] = useState(() => brouillonInitial ?? lireBrouillon())
+  const [retour, setRetour] = useState(null)
   const { departement, objet, message, selection } = brouillon
 
   function modifier(champs) {
@@ -58,16 +80,12 @@ export default function Campagnes() {
       localStorage.setItem(cleBrouillon, JSON.stringify(brouillon))
       setRetour({ texte: 'Brouillon enregistré.', erreur: false })
     } catch {
-      setRetour({
-        texte: 'Impossible d’enregistrer le brouillon dans ce navigateur.',
-        erreur: true,
-      })
+      setRetour({ texte: 'Impossible d’enregistrer le brouillon dans ce navigateur.', erreur: true })
     }
   }
 
   function basculerContact(contact) {
     const email = contact.email_professionnel.trim().toLowerCase()
-
     setRetour(null)
     setBrouillon((courant) => {
       const selection = courant.selection.some((ligne) => ligne.email === email)
@@ -84,10 +102,6 @@ export default function Campagnes() {
     })
   }
 
-  function actualiserHistorique() {
-    setVersionHistorique((version) => version + 1)
-  }
-
   return (
     <>
       <h1>Campagnes</h1>
@@ -96,9 +110,7 @@ export default function Campagnes() {
         Département{' '}
         <select
           value={departement}
-          onChange={(event) => {
-            modifier({ departement: event.target.value, selection: [] })
-          }}
+          onChange={(event) => modifier({ departement: event.target.value, selection: [] })}
         >
           <option value="">Choisir un département</option>
           {choixDepartements.map(([code, nom]) => (
@@ -110,10 +122,7 @@ export default function Campagnes() {
       <div>
         <label>
           Objet{' '}
-          <input
-            value={objet}
-            onChange={(event) => modifier({ objet: event.target.value })}
-          />
+          <input value={objet} onChange={(event) => modifier({ objet: event.target.value })} />
         </label>
       </div>
 
@@ -133,9 +142,7 @@ export default function Campagnes() {
         <code>{'{{commune}}'}</code> dans l’objet et le message.
       </p>
 
-      <button type="button" onClick={enregistrer}>
-        Enregistrer le brouillon
-      </button>
+      <button type="button" onClick={enregistrer}>Enregistrer le brouillon</button>
       {retour && <p role={retour.erreur ? 'alert' : 'status'}>{retour.texte}</p>}
 
       {departement && (
@@ -146,7 +153,7 @@ export default function Campagnes() {
           message={message}
           selection={selection}
           basculerContact={basculerContact}
-          actualiserHistorique={actualiserHistorique}
+          actualiserHistorique={() => setVersionHistorique((version) => version + 1)}
         />
       )}
 
@@ -155,14 +162,7 @@ export default function Campagnes() {
   )
 }
 
-function Destinataires({
-  departement,
-  objet,
-  message,
-  selection,
-  basculerContact,
-  actualiserHistorique,
-}) {
+function Destinataires({ departement, objet, message, selection, basculerContact, actualiserHistorique }) {
   const [page, setPage] = useState(1)
   const [emailApercu, setEmailApercu] = useState('')
 
@@ -185,7 +185,6 @@ function Destinataires({
       {apercu && (
         <section aria-labelledby="titre-apercu">
           <h2 id="titre-apercu">Aperçu du message</h2>
-
           <label>
             Destinataire{' '}
             <select
@@ -201,18 +200,15 @@ function Destinataires({
               ))}
             </select>
           </label>
-
           <p><strong>Objet</strong> {personnaliser(objet, apercu)}</p>
           <p style={{ whiteSpace: 'pre-wrap' }}>{personnaliser(message, apercu)}</p>
-
           <EnvoiIndividuel
             key={apercu.siret}
             contact={apercu}
+            actualiserHistorique={actualiserHistorique}
             objet={personnaliser(objet, apercu)}
             message={personnaliser(message, apercu)}
-            actualiserHistorique={actualiserHistorique}
           />
-
           <EnvoiTest
             objet={personnaliser(objet, apercu)}
             message={personnaliser(message, apercu)}
@@ -357,6 +353,7 @@ function EnvoiTest({ objet, message }) {
   )
 }
 
+
 function EnvoiIndividuel({ contact, objet, message, actualiserHistorique }) {
   const [enCours, setEnCours] = useState(false)
   const [retour, setRetour] = useState(null)
@@ -372,12 +369,7 @@ function EnvoiIndividuel({ contact, objet, message, actualiserHistorique }) {
       const reponse = await fetch('/api/campagnes/envoi-individuel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          siret: contact.siret,
-          adresseConfirmee: adresse,
-          objet,
-          message,
-        }),
+        body: JSON.stringify({ siret: contact.siret, adresseConfirmee: adresse, objet, message }),
       })
       const resultat = await reponse.json().catch(() => null)
 
@@ -400,11 +392,7 @@ function EnvoiIndividuel({ contact, objet, message, actualiserHistorique }) {
 
   return (
     <div>
-      <button
-        type="button"
-        onClick={envoyer}
-        disabled={enCours || !objet.trim() || !message.trim()}
-      >
+      <button type="button" onClick={envoyer} disabled={enCours || !objet.trim() || !message.trim()}>
         {enCours ? 'Envoi en cours…' : 'Envoyer à ce destinataire'}
       </button>
       {retour && <p role={retour.erreur ? 'alert' : 'status'}>{retour.texte}</p>}

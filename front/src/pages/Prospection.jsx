@@ -168,6 +168,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche, filt
         <FicheContact
           key={contact.siret}
           etablissement={contact}
+          departement={departement}
           onFermer={() => setSiretContact(null)}
           onEnregistre={(champs) => {
             setResultat((courant) => courant && ({

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 
-export default function FicheContact({ etablissement, onFermer, onEnregistre }) {
+export default function FicheContact({ etablissement, departement, onFermer, onEnregistre }) {
+  const adresseEnregistree = etablissement.email_professionnel?.trim()
   const titre = useRef(null)
   const [enCours, setEnCours] = useState(false)
   const [message, setMessage] = useState('')
@@ -90,6 +92,23 @@ export default function FicheContact({ etablissement, onFermer, onEnregistre }) 
         </fieldset>
         {message && <p role={erreur ? 'alert' : 'status'}>{message}</p>}
       </form>
+
+      {adresseEnregistree && !enCours && (
+        <Link
+          to="/campagnes"
+          state={{
+            contactAPreparer: {
+              departement,
+              siret: etablissement.siret,
+              nom: etablissement.nom,
+              commune: etablissement.commune,
+              email_professionnel: adresseEnregistree,
+            },
+          }}
+        >
+          Préparer un e-mail
+        </Link>
+      )}
     </section>
   )
 }
