@@ -49,9 +49,7 @@ router.post('/test', auth, async (req, res) => {
   const { SMTP_USER, SMTP_TEST_TO } = process.env
 
   if (!SMTP_TEST_TO || !adresseValide.test(SMTP_TEST_TO) || !smtp()) {
-    return res.status(503).json({
-      message: 'Le serveur SMTP de test est à configurer.',
-    })
+    return res.status(503).json({ message: 'Le serveur SMTP de test est à configurer.' })
   }
 
   try {
@@ -65,9 +63,7 @@ router.post('/test', auth, async (req, res) => {
     return res.json({ message: 'E-mail de test accepté par le serveur SMTP.' })
   } catch (error) {
     console.error('Échec du test SMTP', error.code)
-    return res.status(502).json({
-      message: 'Le serveur SMTP a refusé ou interrompu l’envoi.',
-    })
+    return res.status(502).json({ message: 'Le serveur SMTP a refusé ou interrompu l’envoi.' })
   }
 })
 
@@ -86,27 +82,20 @@ router.get('/historique', auth, async (req, res) => {
     return res.json({ envois })
   } catch (error) {
     console.error('Erreur SQL de lecture de l’historique', error.code)
-    return res.status(500).json({
-      message: 'Impossible de charger l’historique.',
-    })
+    return res.status(500).json({ message: 'Impossible de charger l’historique.' })
   }
 })
 
 router.post('/envoi-individuel', auth, async (req, res) => {
-  const { siret, adresseConfirmee, objet, message } = req.body ?? {}
+  const { siret, adresseConfirmee, objet, message, autoriserNonVerifie } = req.body ?? {}
   const utilisateur = req.auth.userId
 
-  if (
-    typeof siret !== 'string' || !/^\d{14}$/.test(siret) ||
-    typeof adresseConfirmee !== 'string' || !contenuValide(objet, message)
-  ) {
-    return res.status(400).json({
-      message: 'Destinataire, objet ou message invalide.',
-    })
+  if (typeof siret !== 'string' || !/^\d{14}$/.test(siret) ||
+      typeof adresseConfirmee !== 'string' || !contenuValide(objet, message)) {
+    return res.status(400).json({ message: 'Destinataire, objet ou message invalide.' })
   }
 
   const expediteur = smtp()
-
   if (!expediteur) {
     return res.status(503).json({ message: 'Le serveur SMTP est à configurer.' })
   }
@@ -117,15 +106,26 @@ router.post('/envoi-individuel', auth, async (req, res) => {
 
   try {
     const [[contact]] = await pool.execute(
-      'SELECT email_professionnel FROM etablissements WHERE siret = ?',
+      'SELECT email_professionnel, statut_email FROM etablissements WHERE siret = ?',
       [siret],
     )
-
     adresse = contact?.email_professionnel?.trim()
 
     if (!adresse || !adresseValide.test(adresse) || adresse !== adresseConfirmee.trim()) {
       return res.status(409).json({
         message: 'L’adresse a changé ou est absente. Recharge les contacts et vérifie le destinataire.',
+      })
+    }
+
+    if (contact.statut_email === 'invalide') {
+      return res.status(409).json({
+        message: 'Cette adresse est marquée invalide. Corrige-la dans la fiche contact.',
+      })
+    }
+
+    if (contact.statut_email !== 'verifie' && autoriserNonVerifie !== true) {
+      return res.status(409).json({
+        message: 'Cette adresse est à vérifier. Recharge les contacts pour confirmer son statut.',
       })
     }
 
@@ -147,13 +147,10 @@ router.post('/envoi-individuel', auth, async (req, res) => {
     }
 
     console.error('Erreur SQL de préparation de l’envoi', error.code)
-    return res.status(500).json({
-      message: 'Impossible de préparer l’envoi.',
-    })
+    return res.status(500).json({ message: 'Impossible de préparer l’envoi.' })
   }
 
   let statut = 'incertain'
-
   try {
     const resultat = await expediteur.sendMail({
       from: { address: process.env.SMTP_USER },
@@ -161,17 +158,13 @@ router.post('/envoi-individuel', auth, async (req, res) => {
       subject: sujet,
       text: message,
     })
-
     if (resultat.accepted?.length === 1) statut = 'accepte'
   } catch (error) {
     console.error('Échec de l’envoi individuel SMTP', error.code)
   }
 
   try {
-    await pool.execute(
-      'UPDATE campagnes_envois SET statut = ? WHERE cle = ?',
-      [statut, cle],
-    )
+    await pool.execute('UPDATE campagnes_envois SET statut = ? WHERE cle = ?', [statut, cle])
   } catch (error) {
     console.error('Erreur SQL de mise à jour de l’envoi', error.code)
     return res.status(500).json({

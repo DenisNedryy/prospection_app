@@ -147,6 +147,7 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
               nom: etablissement.nom,
               commune: etablissement.commune,
               email_professionnel: adresseEnregistree,
+              statut_email: etablissement.statut_email,
             },
           }}
         >
