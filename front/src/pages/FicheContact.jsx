@@ -3,6 +3,9 @@ import { Link } from 'react-router'
 
 export default function FicheContact({ etablissement, departement, onFermer, onEnregistre }) {
   const adresseEnregistree = etablissement.email_professionnel?.trim()
+  const recherche = [etablissement.nom || etablissement.siret, etablissement.commune, 'site officiel']
+    .filter(Boolean).join(' ')
+  const lienRecherche = `https://www.google.com/search?${new URLSearchParams({ q: recherche })}`
   const titre = useRef(null)
   const [enCours, setEnCours] = useState(false)
   const [message, setMessage] = useState('')
@@ -52,6 +55,12 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
         Contact — {etablissement.nom || etablissement.siret}
       </h2>
       <p>SIRET {etablissement.siret}</p>
+
+      <p>
+        <a href={lienRecherche} target="_blank" rel="noopener noreferrer">
+          Rechercher le site officiel
+        </a>
+      </p>
 
       <form onSubmit={enregistrer}>
         <fieldset disabled={enCours}>

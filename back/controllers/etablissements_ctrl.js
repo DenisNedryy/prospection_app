@@ -29,6 +29,7 @@ exports.lister = async (req, res) => {
     page = '1',
     statut = 'tous',
     contact = 'tous',
+    email = 'tous',
     code_ape: ape = '',
     tranche_effectifs: tranche = '',
   } = req.query
@@ -54,6 +55,10 @@ exports.lister = async (req, res) => {
 
   if (!['tous', 'contactes', 'sans-envoi-accepte'].includes(contact)) {
     return res.status(400).json({ message: 'Filtre de contact invalide.' })
+  }
+
+  if (!['tous', 'sans-email'].includes(email)) {
+    return res.status(400).json({ message: 'Filtre e-mail invalide.' })
   }
 
   if (typeof ape !== 'string' || (ape && !/^\d{2}\.?\d{2}[a-z]$/i.test(ape))) {
@@ -99,12 +104,13 @@ exports.lister = async (req, res) => {
            OR (? = 'a-traiter' AND e.traite_le IS NULL)
            OR (? = 'traites' AND e.traite_le IS NOT NULL)
          )
+         AND (? = 'tous' OR NULLIF(TRIM(e.email_professionnel), '') IS NULL)
          ${filtreContact}
        ORDER BY e.siret
        LIMIT ? OFFSET ?`,
       [
         req.auth.userId, departement, codeApe, codeApe, tranche, tranche,
-        statut, statut, statut, ...parametresContact, taillePage + 1, offset,
+        statut, statut, statut, email, ...parametresContact, taillePage + 1, offset,
       ],
     )
 
