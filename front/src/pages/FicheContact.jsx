@@ -155,6 +155,27 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
               />
             </label>
           </div>
+          <div>
+            <label>
+              Réponse du prospect{' '}
+              <select name="statut_reponse" defaultValue={etablissement.statut_reponse ?? 'sans_reponse'}>
+                <option value="sans_reponse">Sans réponse</option>
+                <option value="interesse">Intéressé</option>
+                <option value="refuse">Refusé</option>
+              </select>
+            </label>
+          </div>
+          <div>
+            <label>
+              Notes{' '}
+              <textarea
+                name="notes_prospection"
+                rows={4}
+                maxLength={2000}
+                defaultValue={etablissement.notes_prospection ?? ''}
+              />
+            </label>
+          </div>
           <button type="submit">{enCours ? 'Enregistrement…' : 'Enregistrer'}</button>
           <button type="button" onClick={onFermer}>Fermer</button>
         </fieldset>

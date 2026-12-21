@@ -2,6 +2,7 @@ const pool = require('../connection/sqlConnection')
 const { importer } = require('../import-etablissements')
 
 const statutsEmail = ['a_verifier', 'verifie', 'invalide']
+const statutsReponse = ['sans_reponse', 'interesse', 'refuse']
 
 const jourEnFrance = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Paris',
@@ -110,6 +111,7 @@ exports.lister = async (req, res) => {
               e.site_web, e.email_professionnel, e.source_email,
               e.statut_email, e.email_verifie_le, e.ne_plus_contacter,
               DATE_FORMAT(e.date_relance, '%Y-%m-%d') AS date_relance,
+              e.statut_reponse, e.notes_prospection,
               dernier.cree_le AS dernier_envoi_le,
               dernier.statut AS dernier_envoi_statut
        FROM etablissements AS e
@@ -244,6 +246,16 @@ exports.enregistrerContact = async (req, res) => {
     return res.status(400).json({ message: 'Date de relance invalide.' })
   }
 
+  const { statut_reponse: statutReponse, notes_prospection: notes } = req.body
+
+  if (statutReponse !== undefined && !statutsReponse.includes(statutReponse)) {
+    return res.status(400).json({ message: 'Statut de réponse invalide.' })
+  }
+
+  if (notes !== undefined && (typeof notes !== 'string' || notes.length > 2000)) {
+    return res.status(400).json({ message: 'Les notes doivent contenir au maximum 2 000 caractères.' })
+  }
+
   const adresse = email || null
 
   try {
@@ -262,18 +274,21 @@ exports.enregistrerContact = async (req, res) => {
            END,
            site_web = ?, source_email = ?, email_professionnel = ?,
            ne_plus_contacter = COALESCE(?, ne_plus_contacter),
-           date_relance = CASE WHEN ? THEN ? ELSE date_relance END
+           date_relance = CASE WHEN ? THEN ? ELSE date_relance END,
+           statut_reponse = COALESCE(?, statut_reponse),
+           notes_prospection = CASE WHEN ? THEN ? ELSE notes_prospection END
        WHERE siret = ?`,
       [
         adresse, adresse, statut ?? null, statut ?? null, statut ?? null,
         adresse, adresse, statut ?? null, siteWeb || null, source || null, adresse, nePlusContacter ?? null,
-        dateRelance !== undefined, dateRelance || null, siret,
+        dateRelance !== undefined, dateRelance || null,
+        statutReponse ?? null, notes !== undefined, notes?.trim() || null, siret,
       ],
     )
 
     const [[contact]] = await pool.execute(
       `SELECT site_web, email_professionnel, source_email, statut_email, email_verifie_le, ne_plus_contacter,
-              DATE_FORMAT(date_relance, '%Y-%m-%d') AS date_relance
+              DATE_FORMAT(date_relance, '%Y-%m-%d') AS date_relance, statut_reponse, notes_prospection
        FROM etablissements WHERE siret = ?`,
       [siret],
     )

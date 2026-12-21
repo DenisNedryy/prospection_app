@@ -19,6 +19,8 @@ CREATE TABLE etablissements (
   email_verifie_le DATETIME NULL,
   ne_plus_contacter BOOLEAN NOT NULL DEFAULT FALSE,
   date_relance DATE NULL,
+  statut_reponse ENUM('sans_reponse', 'interesse', 'refuse') NOT NULL DEFAULT 'sans_reponse',
+  notes_prospection TEXT NULL,
 
   PRIMARY KEY (siret),
   KEY idx_etablissements_siren (siren),
