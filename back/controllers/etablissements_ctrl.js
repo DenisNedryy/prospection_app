@@ -49,6 +49,7 @@ exports.lister = async (req, res) => {
     statut = 'tous',
     contact = 'tous',
     relance = 'tous',
+    reponse = 'tous',
     email = 'tous',
     code_ape: ape = '',
     tranche_effectifs: tranche = '',
@@ -83,6 +84,10 @@ exports.lister = async (req, res) => {
 
   if (!['tous', 'a-relancer'].includes(relance)) {
     return res.status(400).json({ message: 'Filtre de relance invalide.' })
+  }
+
+  if (reponse !== 'tous' && !statutsReponse.includes(reponse)) {
+    return res.status(400).json({ message: 'Filtre de réponse invalide.' })
   }
 
   if (typeof ape !== 'string' || (ape && !/^\d{2}\.?\d{2}[a-z]$/i.test(ape))) {
@@ -141,12 +146,14 @@ exports.lister = async (req, res) => {
            ? = 'tous'
            OR (e.date_relance <= ? AND e.ne_plus_contacter = 0)
          )
+         AND (? = 'tous' OR e.statut_reponse = ?)
          ${filtreContact}
        ORDER BY e.siret
        LIMIT ? OFFSET ?`,
       [
         req.auth.userId, departement, codeApe, codeApe, tranche, tranche,
-        statut, statut, statut, email, email, email, relance, jourEnFrance.format(new Date()), ...parametresContact, taillePage + 1, offset,
+        statut, statut, statut, email, email, email, relance, jourEnFrance.format(new Date()), reponse, reponse,
+        ...parametresContact, taillePage + 1, offset,
       ],
     )
 

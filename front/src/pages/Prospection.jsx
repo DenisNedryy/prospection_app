@@ -15,7 +15,13 @@ const statutsEnvoi = {
   incertain: 'Incertain',
 }
 
-function ListeEtablissements({ departement, page, statut, codeApe, tranche, filtreContact, filtreEmail, filtreRelance }) {
+const reponsesProspect = {
+  sans_reponse: 'Sans réponse',
+  interesse: 'Intéressé',
+  refuse: 'Refusé',
+}
+
+function ListeEtablissements({ departement, page, statut, codeApe, tranche, filtreContact, filtreEmail, filtreRelance, filtreReponse }) {
   const [version, setVersion] = useState(0)
   const [siretContact, setSiretContact] = useState(null)
   const [resultat, setResultat] = useState(null)
@@ -28,7 +34,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche, filt
 
     async function charger() {
       try {
-        const params = new URLSearchParams({ departement, page, statut, contact: filtreContact, email: filtreEmail, relance: filtreRelance })
+        const params = new URLSearchParams({ departement, page, statut, contact: filtreContact, email: filtreEmail, relance: filtreRelance, reponse: filtreReponse })
         if (codeApe) params.set('code_ape', codeApe)
         if (tranche) params.set('tranche_effectifs', tranche)
 
@@ -52,7 +58,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche, filt
 
     charger()
     return () => controller.abort()
-  }, [departement, page, statut, codeApe, tranche, filtreContact, filtreEmail, filtreRelance, version])
+  }, [departement, page, statut, codeApe, tranche, filtreContact, filtreEmail, filtreRelance, filtreReponse, version])
 
   async function marquerTraite(siret) {
     setEnCours(siret)
@@ -90,7 +96,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche, filt
   }
 
   function lienPage(numero) {
-    const params = new URLSearchParams({ departement, page: numero, statut, contact: filtreContact, email: filtreEmail, relance: filtreRelance })
+    const params = new URLSearchParams({ departement, page: numero, statut, contact: filtreContact, email: filtreEmail, relance: filtreRelance, reponse: filtreReponse })
     if (codeApe) params.set('code_ape', codeApe)
     if (tranche) params.set('tranche_effectifs', tranche)
     return `/prospection?${params}`
@@ -121,12 +127,13 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche, filt
               <th scope="col">Statut</th>
               <th scope="col">Dernier envoi</th>
               <th scope="col">Relance prévue</th>
+              <th scope="col">Réponse du prospect</th>
               <th scope="col">Contact</th>
             </tr>
           </thead>
           <tbody>
             {resultat.etablissements.map(({
-              siret, nom, commune, traite, dernier_envoi_le, dernier_envoi_statut, date_relance,
+              siret, nom, commune, traite, dernier_envoi_le, dernier_envoi_statut, date_relance, statut_reponse,
             }) => (
               <tr key={siret}>
                 <td>{siret}</td>
@@ -159,6 +166,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche, filt
                     <time dateTime={date_relance}>{date_relance.split('-').reverse().join('/')}</time>
                   ) : '—'}
                 </td>
+                <td>{reponsesProspect[statut_reponse] ?? '—'}</td>
                 <td>
                   <button type="button" onClick={() => setSiretContact(siret)}>
                     Fiche contact
@@ -180,6 +188,7 @@ function ListeEtablissements({ departement, page, statut, codeApe, tranche, filt
             const adresse = contact.email_professionnel?.trim()
             if (
               filtreRelance === 'a-relancer' ||
+              (filtreReponse !== 'tous' && contact.statut_reponse !== filtreReponse) ||
               (filtreEmail === 'sans-email' && adresse) ||
               (filtreEmail === 'verifie' && (!adresse || contact.statut_email !== 'verifie'))
             ) {
@@ -225,6 +234,8 @@ export default function Prospection() {
   const emailDemande = params.get('email')
   const filtreEmail = ['sans-email', 'verifie'].includes(emailDemande) ? emailDemande : 'tous'
   const filtreRelance = params.get('relance') === 'a-relancer' ? 'a-relancer' : 'tous'
+  const reponseDemandee = params.get('reponse')
+  const filtreReponse = Object.hasOwn(reponsesProspect, reponseDemandee) ? reponseDemandee : 'tous'
   const pageDemandee = Number(params.get('page') ?? 1)
   const page = Number.isSafeInteger(pageDemandee) && pageDemandee > 0
     ? pageDemandee
@@ -320,6 +331,22 @@ export default function Prospection() {
         </select>
       </label>
 
+      <label>
+        Réponse du prospect{' '}
+        <select
+          value={filtreReponse}
+          disabled={!codeValide}
+          onChange={(event) => {
+            changerFiltre('reponse', event.target.value === 'tous' ? '' : event.target.value)
+          }}
+        >
+          <option value="tous">Tous</option>
+          <option value="sans_reponse">Sans réponse</option>
+          <option value="interesse">Intéressés</option>
+          <option value="refuse">Refusés</option>
+        </select>
+      </label>
+
       {(codeApe || tranche) && (
         <div>
           {codeApe && <p>Activité appliquée : {libellesNaf[codeApe] ?? codeApe} ({codeApe})</p>}
@@ -338,7 +365,7 @@ export default function Prospection() {
 
       {codeValide && (
         <ListeEtablissements
-          key={`${departement}:${page}:${statut}:${codeApe}:${tranche}:${filtreContact}:${filtreEmail}:${filtreRelance}`}
+          key={`${departement}:${page}:${statut}:${codeApe}:${tranche}:${filtreContact}:${filtreEmail}:${filtreRelance}:${filtreReponse}`}
           departement={departement}
           page={page}
           statut={statut}
@@ -347,6 +374,7 @@ export default function Prospection() {
           filtreContact={filtreContact}
           filtreEmail={filtreEmail}
           filtreRelance={filtreRelance}
+          filtreReponse={filtreReponse}
         />
       )}
     </>
