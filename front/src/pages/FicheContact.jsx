@@ -12,6 +12,7 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
     .filter(Boolean).join(' ')
   const lienRecherche = `https://www.google.com/search?${new URLSearchParams({ q: recherche })}`
   const [adresseSaisie, setAdresseSaisie] = useState(etablissement.email_professionnel ?? '')
+  const [nePlusContacter, setNePlusContacter] = useState(Boolean(etablissement.ne_plus_contacter))
   const [statut, setStatut] = useState(etablissement.statut_email ?? 'a_verifier')
   const adresseStable = Boolean(adresseEnregistree && adresseSaisie.trim() === adresseEnregistree)
   const titre = useRef(null)
@@ -35,7 +36,7 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
       const reponse = await fetch(`/api/etablissements/${etablissement.siret}/contact`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.fromEntries(formulaire)),
+        body: JSON.stringify({ ...Object.fromEntries(formulaire), ne_plus_contacter: nePlusContacter }),
       })
       const resultat = await reponse.json().catch(() => null)
 
@@ -49,6 +50,7 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
 
       setAdresseSaisie(resultat.email_professionnel ?? '')
       setStatut(resultat.statut_email)
+      setNePlusContacter(Boolean(resultat.ne_plus_contacter))
       onEnregistre(resultat)
       setMessage('Contact enregistré.')
     } catch (error) {
@@ -131,13 +133,23 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
               <p>Dernière vérification {formatDateVerification.format(new Date(etablissement.email_verifie_le))}</p>
             )}
           </div>
+          <div>
+            <label>
+              <input
+                type="checkbox"
+                checked={nePlusContacter}
+                onChange={(event) => setNePlusContacter(event.target.checked)}
+              />{' '}
+              Ne plus contacter
+            </label>
+          </div>
           <button type="submit">{enCours ? 'Enregistrement…' : 'Enregistrer'}</button>
           <button type="button" onClick={onFermer}>Fermer</button>
         </fieldset>
         {message && <p role={erreur ? 'alert' : 'status'}>{message}</p>}
       </form>
 
-      {adresseEnregistree && !enCours && (
+      {adresseEnregistree && !nePlusContacter && !etablissement.ne_plus_contacter && !enCours && (
         <Link
           to="/campagnes"
           state={{

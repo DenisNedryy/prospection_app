@@ -106,7 +106,13 @@ router.post('/envoi-individuel', auth, async (req, res) => {
 
   try {
     const [[contact]] = await pool.execute(
-      'SELECT email_professionnel, statut_email FROM etablissements WHERE siret = ?',
+      `SELECT e.email_professionnel, e.statut_email,
+              (e.ne_plus_contacter = 1 OR EXISTS (
+                SELECT 1 FROM etablissements AS opposition
+                WHERE opposition.ne_plus_contacter = 1
+                  AND LOWER(TRIM(opposition.email_professionnel)) = LOWER(TRIM(e.email_professionnel))
+              )) AS envoi_bloque
+       FROM etablissements AS e WHERE e.siret = ?`,
       [siret],
     )
     adresse = contact?.email_professionnel?.trim()
@@ -114,6 +120,12 @@ router.post('/envoi-individuel', auth, async (req, res) => {
     if (!adresse || !adresseValide.test(adresse) || adresse !== adresseConfirmee.trim()) {
       return res.status(409).json({
         message: 'L’adresse a changé ou est absente. Recharge les contacts et vérifie le destinataire.',
+      })
+    }
+
+    if (Number(contact.envoi_bloque) === 1) {
+      return res.status(409).json({
+        message: 'Envoi bloqué. Cet établissement ou cette adresse est marqué « Ne plus contacter ».',
       })
     }
 

@@ -107,6 +107,7 @@ function EditeurCampagne({ brouillonInitial }) {
             commune: contact.commune,
             email_professionnel: contact.email_professionnel,
             statut_email: contact.statut_email,
+            ne_plus_contacter: contact.ne_plus_contacter,
             email,
           }]
 
@@ -122,10 +123,15 @@ function EditeurCampagne({ brouillonInitial }) {
       const selection = courant.selection.map((contact) => {
         const actuel = parSiret.get(contact.siret)
         if (!actuel || actuel.email_professionnel?.trim().toLowerCase() !== contact.email ||
-            actuel.statut_email === contact.statut_email) return contact
+            (actuel.statut_email === contact.statut_email &&
+              actuel.ne_plus_contacter === contact.ne_plus_contacter)) return contact
 
         changement = true
-        return { ...contact, statut_email: actuel.statut_email }
+        return {
+          ...contact,
+          statut_email: actuel.statut_email,
+          ne_plus_contacter: actuel.ne_plus_contacter,
+        }
       })
 
       return changement ? { ...courant, selection } : courant
@@ -208,7 +214,7 @@ function Destinataires({ departement, objet, message, selection, basculerContact
   const [emailApercu, setEmailApercu] = useState('')
   const [verifiesUniquement, setVerifiesUniquement] = useState(false)
   const destinataires = verifiesUniquement
-    ? selection.filter((contact) => contact.statut_email === 'verifie')
+    ? selection.filter((contact) => contact.statut_email === 'verifie' && !contact.ne_plus_contacter)
     : selection
   const apercu = destinataires.find(({ email }) => email === emailApercu) ?? destinataires[0]
 
@@ -257,7 +263,7 @@ function Destinataires({ departement, objet, message, selection, basculerContact
               ))}
             </select>
           </label>
-          <p><strong>Statut de l’adresse</strong> {libelleStatutEmail(apercu.statut_email)}</p>
+          <p><strong>Statut de l’adresse</strong> {apercu.ne_plus_contacter ? 'Ne plus contacter' : libelleStatutEmail(apercu.statut_email)}</p>
           <p><strong>Objet</strong> {personnaliser(objet, apercu)}</p>
           <p style={{ whiteSpace: 'pre-wrap' }}>{personnaliser(message, apercu)}</p>
           <EnvoiIndividuel
@@ -341,11 +347,11 @@ function PageContacts({ departement, page, setPage, selection, basculerContact, 
                   <input
                     type="checkbox"
                     checked={choisi?.siret === contact.siret}
-                    disabled={doublon || (!choisi && contact.statut_email === 'invalide')}
+                    disabled={doublon || (!choisi && (contact.statut_email === 'invalide' || contact.ne_plus_contacter))}
                     onChange={() => basculerContact(contact)}
                   />
                   {' '}{contact.nom || contact.siret} — {contact.email_professionnel}
-                  {' '}({libelleStatutEmail(contact.statut_email)})
+                  {' '}({contact.ne_plus_contacter ? 'Ne plus contacter' : libelleStatutEmail(contact.statut_email)})
                   {doublon && ' (adresse déjà sélectionnée)'}
                 </label>
               </li>
@@ -446,7 +452,7 @@ function EnvoiIndividuel({ contact, objet, message, actualiserHistorique, verifi
 
   return (
     <div>
-      <button type="button" onClick={envoyer} disabled={enCours || contact.statut_email === 'invalide' || !objet.trim() || !message.trim()}>
+      <button type="button" onClick={envoyer} disabled={enCours || contact.ne_plus_contacter || contact.statut_email === 'invalide' || !objet.trim() || !message.trim()}>
         {enCours ? 'Envoi en cours…' : 'Envoyer à ce destinataire'}
       </button>
       {retour && <p role={retour.erreur ? 'alert' : 'status'}>{retour.texte}</p>}
@@ -485,7 +491,7 @@ const limiteEnvoiGroupe = 5
 function EnvoiGroupe({ selection, objet, message, actualiserHistorique }) {
   const [enCours, setEnCours] = useState(false)
   const [resultats, setResultats] = useState([])
-  const contacts = selection.filter((contact) => contact.statut_email === 'verifie')
+  const contacts = selection.filter((contact) => contact.statut_email === 'verifie' && !contact.ne_plus_contacter)
   const lot = contacts.map((contact) => ({
     contact,
     objet: personnaliser(objet, contact),
