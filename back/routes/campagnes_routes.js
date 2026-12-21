@@ -86,6 +86,13 @@ router.get('/historique', auth, async (req, res) => {
   }
 })
 
+const jourEnFrance = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Paris',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
 router.post('/envoi-individuel', auth, async (req, res) => {
   const { siret, adresseConfirmee, objet, message, autoriserNonVerifie } = req.body ?? {}
   const utilisateur = req.auth.userId
@@ -103,10 +110,12 @@ router.post('/envoi-individuel', auth, async (req, res) => {
   const sujet = objet.trim()
   let cle
   let adresse
+  let dateRelanceAEffacer = null
 
   try {
     const [[contact]] = await pool.execute(
       `SELECT e.email_professionnel, e.statut_email,
+              DATE_FORMAT(e.date_relance, '%Y-%m-%d') AS date_relance,
               (e.ne_plus_contacter = 1 OR EXISTS (
                 SELECT 1 FROM etablissements AS opposition
                 WHERE opposition.ne_plus_contacter = 1
@@ -139,6 +148,10 @@ router.post('/envoi-individuel', auth, async (req, res) => {
       return res.status(409).json({
         message: 'Cette adresse est à vérifier. Recharge les contacts pour confirmer son statut.',
       })
+    }
+
+    if (contact.date_relance && contact.date_relance <= jourEnFrance.format(new Date())) {
+      dateRelanceAEffacer = contact.date_relance
     }
 
     cle = createHash('sha256')
@@ -176,7 +189,22 @@ router.post('/envoi-individuel', auth, async (req, res) => {
   }
 
   try {
-    await pool.execute('UPDATE campagnes_envois SET statut = ? WHERE cle = ?', [statut, cle])
+    if (statut === 'accepte' && dateRelanceAEffacer) {
+      await pool.execute(
+        `UPDATE campagnes_envois AS envoi
+         LEFT JOIN etablissements AS e ON e.siret = envoi.siret
+         SET envoi.statut = ?,
+             e.date_relance = CASE
+               WHEN e.date_relance = ? AND BINARY TRIM(e.email_professionnel) = BINARY ?
+                 THEN NULL
+               ELSE e.date_relance
+             END
+         WHERE envoi.cle = ?`,
+        [statut, dateRelanceAEffacer, adresse, cle],
+      )
+    } else {
+      await pool.execute('UPDATE campagnes_envois SET statut = ? WHERE cle = ?', [statut, cle])
+    }
   } catch (error) {
     console.error('Erreur SQL de mise à jour de l’envoi', error.code)
     return res.status(500).json({
