@@ -3,6 +3,22 @@ const { importer } = require('../import-etablissements')
 
 const statutsEmail = ['a_verifier', 'verifie', 'invalide']
 
+const jourEnFrance = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Paris',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+function dateSqlValide(date) {
+  if (typeof date !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)) {
+    return false
+  }
+
+  const instant = new Date(`${date}T00:00:00Z`)
+  return Number.isFinite(instant.getTime()) && instant.toISOString().slice(0, 10) === date
+}
+
 exports.importerCsv = async (req, res) => {
   if (typeof req.body !== 'string' || !req.body.trim()) {
     return res.status(400).json({
@@ -31,6 +47,7 @@ exports.lister = async (req, res) => {
     page = '1',
     statut = 'tous',
     contact = 'tous',
+    relance = 'tous',
     email = 'tous',
     code_ape: ape = '',
     tranche_effectifs: tranche = '',
@@ -63,6 +80,10 @@ exports.lister = async (req, res) => {
     return res.status(400).json({ message: 'Filtre e-mail invalide.' })
   }
 
+  if (!['tous', 'a-relancer'].includes(relance)) {
+    return res.status(400).json({ message: 'Filtre de relance invalide.' })
+  }
+
   if (typeof ape !== 'string' || (ape && !/^\d{2}\.?\d{2}[a-z]$/i.test(ape))) {
     return res.status(400).json({ message: 'Code APE invalide.' })
   }
@@ -88,6 +109,7 @@ exports.lister = async (req, res) => {
       `SELECT e.siret, e.commune, en.nom, e.traite_le IS NOT NULL AS traite,
               e.site_web, e.email_professionnel, e.source_email,
               e.statut_email, e.email_verifie_le, e.ne_plus_contacter,
+              DATE_FORMAT(e.date_relance, '%Y-%m-%d') AS date_relance,
               dernier.cree_le AS dernier_envoi_le,
               dernier.statut AS dernier_envoi_statut
        FROM etablissements AS e
@@ -113,12 +135,16 @@ exports.lister = async (req, res) => {
            OR (? = 'verifie' AND e.statut_email = 'verifie'
                AND NULLIF(TRIM(e.email_professionnel), '') IS NOT NULL)
          )
+         AND (
+           ? = 'tous'
+           OR (e.date_relance <= ? AND e.ne_plus_contacter = 0)
+         )
          ${filtreContact}
        ORDER BY e.siret
        LIMIT ? OFFSET ?`,
       [
         req.auth.userId, departement, codeApe, codeApe, tranche, tranche,
-        statut, statut, statut, email, email, email, ...parametresContact, taillePage + 1, offset,
+        statut, statut, statut, email, email, email, relance, jourEnFrance.format(new Date()), ...parametresContact, taillePage + 1, offset,
       ],
     )
 
@@ -213,6 +239,11 @@ exports.enregistrerContact = async (req, res) => {
     return res.status(400).json({ message: 'Valeur « Ne plus contacter » invalide.' })
   }
 
+  const dateRelance = req.body.date_relance
+  if (dateRelance !== undefined && dateRelance !== '' && !dateSqlValide(dateRelance)) {
+    return res.status(400).json({ message: 'Date de relance invalide.' })
+  }
+
   const adresse = email || null
 
   try {
@@ -230,16 +261,19 @@ exports.enregistrerContact = async (req, res) => {
              ELSE COALESCE(?, statut_email)
            END,
            site_web = ?, source_email = ?, email_professionnel = ?,
-           ne_plus_contacter = COALESCE(?, ne_plus_contacter)
+           ne_plus_contacter = COALESCE(?, ne_plus_contacter),
+           date_relance = CASE WHEN ? THEN ? ELSE date_relance END
        WHERE siret = ?`,
       [
         adresse, adresse, statut ?? null, statut ?? null, statut ?? null,
-        adresse, adresse, statut ?? null, siteWeb || null, source || null, adresse, nePlusContacter ?? null, siret,
+        adresse, adresse, statut ?? null, siteWeb || null, source || null, adresse, nePlusContacter ?? null,
+        dateRelance !== undefined, dateRelance || null, siret,
       ],
     )
 
     const [[contact]] = await pool.execute(
-      `SELECT site_web, email_professionnel, source_email, statut_email, email_verifie_le, ne_plus_contacter
+      `SELECT site_web, email_professionnel, source_email, statut_email, email_verifie_le, ne_plus_contacter,
+              DATE_FORMAT(date_relance, '%Y-%m-%d') AS date_relance
        FROM etablissements WHERE siret = ?`,
       [siret],
     )

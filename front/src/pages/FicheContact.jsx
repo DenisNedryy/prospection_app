@@ -143,6 +143,18 @@ export default function FicheContact({ etablissement, departement, onFermer, onE
               Ne plus contacter
             </label>
           </div>
+          <div>
+            <label>
+              Date de relance{' '}
+              <input
+                name="date_relance"
+                type="date"
+                min="1000-01-01"
+                max="9999-12-31"
+                defaultValue={etablissement.date_relance ?? ''}
+              />
+            </label>
+          </div>
           <button type="submit">{enCours ? 'Enregistrement…' : 'Enregistrer'}</button>
           <button type="button" onClick={onFermer}>Fermer</button>
         </fieldset>

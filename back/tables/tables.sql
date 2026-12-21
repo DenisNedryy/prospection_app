@@ -18,6 +18,7 @@ CREATE TABLE etablissements (
   statut_email ENUM('a_verifier', 'verifie', 'invalide') NOT NULL DEFAULT 'a_verifier',
   email_verifie_le DATETIME NULL,
   ne_plus_contacter BOOLEAN NOT NULL DEFAULT FALSE,
+  date_relance DATE NULL,
 
   PRIMARY KEY (siret),
   KEY idx_etablissements_siren (siren),
